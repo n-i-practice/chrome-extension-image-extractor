@@ -411,7 +411,7 @@ header {
   margin-top: 20px;
 }
 
-/* Keep the original filter rows and height; reserve space on their right. */
+/* Reserve the right column for saving, with collection controls above the filters. */
 .filters {
   position: relative;
   padding-right: 192px;
@@ -438,3 +438,12 @@ header {
 #save-filter-status { white-space: pre-line; }
 #save-filter-status[data-result="success"] { color: #167238; }
 #save-filter-status[data-result="error"] { color: #b42318; }
+
+.collection-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 14px; max-width: 440px; min-height: 32px; }
+.collection-controls label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+#collection-toggle { appearance: none; width: 34px; height: 20px; border-radius: 12px; background: #777; position: relative; cursor: pointer; }
+#collection-toggle::before { content: ""; position: absolute; width: 14px; height: 14px; top: 3px; left: 3px; border-radius: 50%; background: white; }
+#collection-toggle:checked { background: #167238; }
+#collection-toggle:checked::before { left: 17px; }
+#collection-toggle:disabled { opacity: .5; cursor: not-allowed; }
+#collection-status { font-size: .85rem; }

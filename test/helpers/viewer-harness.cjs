@@ -28,7 +28,7 @@ const IMAGES = [
 async function createViewerHarness(t, {
   images = IMAGES, cached = false, autoLoad = true,
   search = "?id=test-session", notice, sessionReadFails = false,
-  onOpened, pendingFallback = false, savedFilters,
+  onOpened, pendingFallback = false, savedFilters, collectionState,
 } = {}) {
   const errors = [];
   const virtualConsole = new VirtualConsole();
@@ -49,6 +49,8 @@ async function createViewerHarness(t, {
   window.innerHeight = 800;
   const localStorage = { locale: "en", filterSettings: savedFilters };
   const listeners = new Set();
+  const storageListeners = new Set();
+  let collectionImages = images.map(image => image.src);
   const timers = new Map();
   let timerId = 0;
   const sent = [];
@@ -59,6 +61,7 @@ async function createViewerHarness(t, {
   window.clearTimeout = id => timers.delete(id);
   window.chrome = {
     storage: {
+      onChanged: {addListener: fn => storageListeners.add(fn)},
       local: {
         async get() { return { ...localStorage }; },
         async set(values) { Object.assign(localStorage, values); },
@@ -68,7 +71,8 @@ async function createViewerHarness(t, {
           sessionReads++;
           if (sessionReadFails) throw new Error("Simulated session read failure");
           return {
-            "images:test-session": images.map(image => image.src),
+            "images:test-session": collectionImages,
+            "collection:test-session": collectionState,
             "imagesNotice:test-session": notice,
           };
         },
@@ -136,6 +140,11 @@ async function createViewerHarness(t, {
   }
   return {
     window, document, get cards() { return getCards(); }, img, el, mouse,
+    async collectionUpdate(urls, state = collectionState) {
+      collectionImages = urls; collectionState = state;
+      for (const fn of storageListeners) fn({'images:test-session': {}, 'collection:test-session': {}}, 'session');
+      await nextTurn();
+    },
     message, sent, sessionReads: () => sessionReads,
     listenerCount: () => listeners.size,
     timerCount: () => timers.size,

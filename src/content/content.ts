@@ -5,7 +5,7 @@ import { normalizeImageUrl } from "../shared/normalize-url";
 // Chrome API の型を使うために @types/chrome が必要
 // npm install --save-dev @types/chrome
 
-function extractImages(): void {
+function collectImages(): string[] {
   // 抽出した画像 URL の一覧（background に送る）
   const srcList: string[] = [];
   // 正規化後の URL を記録し、重複追加を防ぐ
@@ -46,12 +46,60 @@ function extractImages(): void {
     addUrl(url);
   }
 
-  // 抽出した画像URL一覧を background.js に送信
-  chrome.runtime.sendMessage({
-    type: "image-urls",
-    payload: srcList,
-  });
+  return srcList;
 }
+
+function extractImages(): void {
+  void chrome.runtime.sendMessage({ type: "image-urls", payload: collectImages() });
+}
+
+// One observer per source document. Tokens invalidate queued deliveries after OFF/restart.
+let collection: { id: string; token: string; seen: Set<string> } | null = null;
+let observer: MutationObserver | null = null;
+let scanTimer: number | undefined;
+let pulseTimer: number | undefined;
+function stopCollection(): void {
+  collection = null;
+  observer?.disconnect(); observer = null;
+  window.clearTimeout(scanTimer); scanTimer = undefined;
+  window.clearTimeout(pulseTimer); pulseTimer = undefined;
+  document.removeEventListener("load", scheduleScan, true);
+}
+function scheduleScan(): void {
+  if (!collection || scanTimer !== undefined) return;
+  scanTimer = window.setTimeout(() => { scanTimer = undefined; void scan(); }, 300);
+}
+async function scan(): Promise<void> {
+  const current = collection;
+  if (!current) return;
+  const additions = collectImages().filter(url => !current.seen.has(url)).slice(0, 1500);
+  try {
+    const response = await chrome.runtime.sendMessage({type: "collection-batch", sessionId: current.id,
+      token: current.token, payload: additions});
+    if (collection !== current) return;
+    if (!response?.enabled) { stopCollection(); return; }
+    additions.forEach(url => current.seen.add(url));
+    // Bounded heartbeat lets the observer stop if the worker rejected or lost its session.
+    window.clearTimeout(pulseTimer);
+    pulseTimer = window.setTimeout(() => { void scan(); }, 10000);
+  } catch { if (collection === current) stopCollection(); }
+}
+chrome.runtime.onMessage.addListener((message, _sender, respond) => {
+  if (message?.type === "collection-stop") {
+    if (collection?.token === message.token) stopCollection();
+    respond({ok: true});
+  } else if (message?.type === "collection-start") {
+    stopCollection();
+    collection = {id: message.sessionId, token: message.token, seen: new Set(message.known ?? [])};
+    observer = new MutationObserver(scheduleScan);
+    observer.observe(document.documentElement, {subtree: true, childList: true, attributes: true,
+      attributeFilter: ["src", "srcset", "sizes", "class", "style"]});
+    document.addEventListener("load", scheduleScan, true);
+    scheduleScan();
+    respond({ok: true});
+  }
+});
+window.addEventListener("pagehide", stopCollection);
 
 // background から呼び出せるように window に登録
 declare global {

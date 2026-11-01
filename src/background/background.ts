@@ -1,3 +1,4 @@
+import { collectionKey, installCollection, stopCollection } from "./collection";
 import { MAX_SESSION_IMAGES } from "../shared/limits";
 import { normalizeAndDedupeUrls } from "../shared/normalize-url";
 import {
@@ -89,11 +90,14 @@ async function unregisterViewerTabUnlocked(tabId: number): Promise<void> {
   const nextRefs = refs.filter((n) => n !== tabId);
 
   if (nextRefs.length === 0) {
+    const saved = await chrome.storage.session.get(collectionKey(id));
+    if (saved[collectionKey(id)]) await stopCollection(id, saved[collectionKey(id)]);
     await chrome.storage.session.remove([
       tabKey,
       refsKey,
       imagesSessionKey(id),
       imagesNoticeSessionKey(id),
+      collectionKey(id),
     ]);
     pendingFallbackImages.delete(id);
     console.log("Removed session images (last viewer closed):", tabId, id);
@@ -143,6 +147,7 @@ async function openViewerTab(
         chrome.storage.session.remove([
           imagesSessionKey(id),
           imagesNoticeSessionKey(id),
+          collectionKey(id),
         ]),
       );
     } catch (cleanupError) {
@@ -169,6 +174,7 @@ async function openViewerError(error: "extract"): Promise<void> {
 
 async function deliverImagesToViewer(
   images: string[],
+  source?: chrome.runtime.MessageSender,
 ): Promise<void> {
   const capped = capImages(images);
   const id = crypto.randomUUID();
@@ -194,6 +200,7 @@ async function deliverImagesToViewer(
     await chrome.storage.session.set({
       [imagesKey]: capped.images,
       [noticeKey]: sessionNotice,
+      ...(source?.tab?.id != null ? {[collectionKey(id)]: {sourceTab: source.tab.id, documentId: source.documentId, enabled: false, token: ""}} : {}),
     });
   } catch (error) {
     console.warn("session save failed; falling back to message delivery", error);
@@ -308,7 +315,7 @@ chrome.runtime.onMessage.addListener(
       return;
     }
 
-    void deliverImagesToViewer(normalizeAndDedupeUrls(message.payload ?? [])).catch(
+    void deliverImagesToViewer(normalizeAndDedupeUrls(message.payload ?? []), sender).catch(
       (error) => {
         // 作成済みの一覧は保持する。登録失敗で追加のエラー画面を開かない。
         // タブ作成失敗時の掃除と案内は openViewerTab が担当する。
@@ -322,3 +329,5 @@ chrome.runtime.onMessage.addListener(
 chrome.tabs.onRemoved.addListener((tabId) => {
   void unregisterViewerTab(tabId);
 });
+
+installCollection(enqueueSessionOp);

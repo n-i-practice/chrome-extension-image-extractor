@@ -30,7 +30,7 @@ function createEvent() {
   };
 }
 
-function createBackgroundHarness({ closeDuringCreate = false, activeTab = true, hasExtractor = false } = {}) {
+function createBackgroundHarness({ closeDuringCreate = false, activeTab = true, hasExtractor = false, savedFilters } = {}) {
   const storage = {};
   const tabs = new Map();
   const createdTabs = [];
@@ -74,6 +74,7 @@ function createBackgroundHarness({ closeDuringCreate = false, activeTab = true, 
       clicked: createEvent(),
       message: createEvent(),
       removed: createEvent(),
+      updated: createEvent(),
     };
     const chrome = {
       action: { onClicked: events.clicked },
@@ -82,6 +83,7 @@ function createBackgroundHarness({ closeDuringCreate = false, activeTab = true, 
         getURL: (file) => "chrome-extension://test-extension/" + file,
       },
       storage: {
+        local: {get: async () => ({filterSettings: savedFilters})},
         session: {
           get: (keys) => apiCall(() => {
             if (typeof keys === "string" && keys.startsWith("viewerRefs:")) maybeFail("viewerRefs.get");
@@ -120,6 +122,7 @@ function createBackgroundHarness({ closeDuringCreate = false, activeTab = true, 
           return activeTab ? [{ id: 10000 }] : [];
         }),
         onRemoved: events.removed,
+        onUpdated: events.updated,
         create: (options) => apiCall(async () => {
           maybeFail("tabs.create");
           const tab = { id: nextTabId++, ...structuredClone(options) };
@@ -139,6 +142,7 @@ function createBackgroundHarness({ closeDuringCreate = false, activeTab = true, 
         sendMessage: (tabId, message) => apiCall(() => {
           maybeFail("tabs.sendMessage");
           messages.push(structuredClone({ tabId, message }));
+          return {ok: true};
         }),
       },
     };
@@ -177,8 +181,10 @@ function createBackgroundHarness({ closeDuringCreate = false, activeTab = true, 
     closeTabs,
     snapshot: () => structuredClone(storage),
     created: () => structuredClone(createdTabs),
-    extract(images) {
-      events.message.emit({ type: "image-urls", payload: images }, {});
+    request(message, sender) { return new Promise(resolve => events.message.emit(message, sender, resolve)); },
+    navigate(tabId) { events.updated.emit(tabId, {status: "loading"}); },
+    extract(images, sender = {}) {
+      events.message.emit({ type: "image-urls", payload: images }, sender);
     },
     viewerOpened(tab) {
       const sessionId = new URL(tab.url).searchParams.get("id");

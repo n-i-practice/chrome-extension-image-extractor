@@ -1,6 +1,14 @@
 import type { Messages } from "./types";
 
 export const ja: Messages = {
+  "collection.label": "継続収集",
+  "collection.on": "ON：収集中",
+  "collection.off": "OFF：停止中",
+  "collection.source": "元ページで拡張アイコンを押し直してください",
+  "collection.limit": "1500件に達したため停止しました",
+  "collection.error": "収集できませんでした。停止しました",
+  "collection.other": "別の一覧で収集を開始したため停止しました",
+  "collection.unavailable": "この一覧では継続収集を利用できません",
   "page.title": "画像一覧",
   "support.link": "Ko-fiで開発を支援する",
   "filter.minSizeTitle": "最小サイズ（px）",

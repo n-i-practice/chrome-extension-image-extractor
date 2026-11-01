@@ -50,3 +50,13 @@ test('保存通知は3秒で消え、再保存でタイマーを更新する', a
  h.el('locale-select')?.dispatchEvent(new h.window.Event('change'));
  assert.equal(h.el('save-filter-status').textContent,'');
 });
+
+for(const enabled of [true,false]) test('継続収集の現在のON/OFFを明示保存する: '+enabled,async t=>{
+ const h=await createViewerHarness(t,{images:[],collectionState:{enabled}});
+ h.el('save-filters').click(); await tick();
+ const {filterSettings}=await h.window.chrome.storage.local.get('filterSettings');
+ assert.equal(filterSettings.continuousCollection,enabled);
+ await h.collectionUpdate([],{enabled:false,reason:'source'});
+ assert.equal((await h.window.chrome.storage.local.get('filterSettings')).filterSettings.continuousCollection,enabled);
+ assert.ok(h.el('collection-toggle').closest('.filters'));
+});

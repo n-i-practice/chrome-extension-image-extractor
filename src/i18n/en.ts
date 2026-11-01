@@ -1,6 +1,14 @@
 import type { Messages } from "./types";
 
 export const en: Messages = {
+  "collection.label": "Continuous collection",
+  "collection.on": "ON: Collecting",
+  "collection.off": "OFF: Stopped",
+  "collection.source": "Click the extension icon on the source page again",
+  "collection.limit": "Stopped at the 1,500 image limit",
+  "collection.error": "Collection failed and was stopped",
+  "collection.other": "Stopped because another list started collecting",
+  "collection.unavailable": "Continuous collection is unavailable for this list",
   "page.title": "Image Gallery",
   "support.link": "Support me on Ko-fi",
   "filter.minSizeTitle": "Minimum size (px)",

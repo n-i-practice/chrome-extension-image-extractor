@@ -116,6 +116,7 @@ const saveFiltersButton = document.getElementById("save-filters") as HTMLButtonE
 const saveFilterStatus = document.getElementById("save-filter-status") as HTMLElement;
 let settingsNotice: "filter.saved" | "filter.saveFailed" | "filter.loadFailed" | null = null;
 let settingsNoticeTimer: number | undefined;
+let savedContinuousCollection = false;
 
 function renderSettingsNotice(): void {
   saveFilterStatus.textContent = settingsNotice ? t(settingsNotice) : "";
@@ -126,6 +127,7 @@ function renderSettingsNotice(): void {
 async function restoreFilters(): Promise<void> {
   try {
     const { filterSettings: v } = await chrome.storage.local.get("filterSettings");
+    savedContinuousCollection = v?.continuousCollection === true;
     if (v && Number.isSafeInteger(v.minWidth) && v.minWidth >= 0 &&
         Number.isSafeInteger(v.minHeight) && v.minHeight >= 0 &&
         typeof v.hideSvg === "boolean" && typeof v.hideGif === "boolean") {
@@ -137,6 +139,7 @@ async function restoreFilters(): Promise<void> {
   saveFiltersButton.disabled = false;
 }
 saveFiltersButton.addEventListener("click", async () => {
+  if (collectionBusy) return;
   saveFiltersButton.disabled = true;
   window.clearTimeout(settingsNoticeTimer);
   settingsNoticeTimer = undefined;
@@ -146,7 +149,9 @@ saveFiltersButton.addEventListener("click", async () => {
     await chrome.storage.local.set({ filterSettings: {
       minWidth: committedMinWidth, minHeight: committedMinHeight,
       hideSvg: filterSvgCheckbox.checked, hideGif: filterGifCheckbox.checked,
+      continuousCollection: collectionState?.enabled ?? savedContinuousCollection,
     } });
+    savedContinuousCollection = collectionState?.enabled ?? savedContinuousCollection;
     settingsNotice = "filter.saved";
   } catch { settingsNotice = "filter.saveFailed"; }
   finally {
@@ -177,6 +182,50 @@ function commitMinSizeFilter(): void {
   committedMinWidth = safeWidth;
   committedMinHeight = safeHeight;
 }
+
+// Continuous collection shares session data with duplicate viewers.
+const collectionToggle = document.getElementById("collection-toggle") as HTMLInputElement;
+const collectionStatus = document.getElementById("collection-status") as HTMLElement;
+let collectionState: {enabled: boolean; reason?: string} | null = null;
+let collectionBusy = false;
+let liveId: string | null = null;
+const knownImages = new Set<string>();
+function renderCollection(): void {
+  collectionToggle.checked = collectionState?.enabled ?? false;
+  collectionToggle.disabled = collectionBusy || !collectionState || collectionState.reason === "source" || collectionState.reason === "limit";
+  const reason = collectionState?.reason;
+  const key = !collectionState ? "collection.unavailable" : collectionState.enabled ? "collection.on" :
+    reason === "source" ? "collection.source" : reason === "limit" ? "collection.limit" :
+    reason === "error" ? "collection.error" : reason === "other" ? "collection.other" : "collection.off";
+  collectionStatus.textContent = t(key);
+}
+let liveRefresh = Promise.resolve();
+function syncCollection(): Promise<void> {
+  liveRefresh = liveRefresh.then(async () => {
+    if (!liveId) return;
+    const imageKey = imagesSessionKey(liveId);
+    const key = `collection:${liveId}`;
+    const data = await chrome.storage.session.get([imageKey, key]);
+    collectionState = data[key] ?? null;
+    for (const url of data[imageKey] ?? []) {
+      if (typeof url !== "string" || knownImages.has(url) || knownImages.size >= MAX_SESSION_IMAGES) continue;
+      knownImages.add(url);
+      totalImageCount = knownImages.size;
+      createCard(createImageRecord(url));
+    }
+    updateInfoText(); applyFilters(); renderCollection();
+  }).catch(() => { collectionState = {enabled: false, reason: "error"}; renderCollection(); });
+  return liveRefresh;
+}
+collectionToggle.addEventListener("change", async () => {
+  if (!liveId) return;
+  const enabled = collectionToggle.checked;
+  collectionBusy = true; renderCollection();
+  try {
+    collectionState = await chrome.runtime.sendMessage({type: "collection-toggle", sessionId: liveId, enabled});
+  } catch { collectionState = {enabled: false, reason: "error"}; }
+  finally { collectionBusy = false; renderCollection(); }
+});
 
 // ===============================
 // 拡張子判定
@@ -572,6 +621,7 @@ function renderNotices(): void {
 /** 静的・動的文言を現在の locale で再適用する */
 function refreshI18n(): void {
   applyStaticI18n();
+  renderCollection();
   renderSettingsNotice();
   localeSelect.value = getLocale();
   updateInfoText();
@@ -738,7 +788,7 @@ async function init(): Promise<void> {
 
   // 複製タブでも参照カウントに載せる（background が id ごとの生存管理をする）
   if (sessionId) {
-    void chrome.runtime.sendMessage({
+    await chrome.runtime.sendMessage({
       type: "viewer-opened",
       sessionId,
     });
@@ -775,15 +825,25 @@ async function init(): Promise<void> {
   updateInfoText();
   renderNotices();
 
-  if (images.length === 0) {
-    updateStatusCounts(0, 0, 0);
-    return;
-  }
+
 
   images.forEach((url: string) => {
+    knownImages.add(url);
     const record = createImageRecord(url);
     createCard(record);
   });
+  if (sessionId && delivery !== "fallback" && !pageError) {
+    liveId = sessionId;
+    chrome.storage.onChanged?.addListener((changes, area) => {
+      if (area === "session" && (changes[imagesSessionKey(sessionId)] || changes[`collection:${sessionId}`])) void syncCollection();
+    });
+    collectionBusy = true; renderCollection();
+    try {
+      await chrome.runtime.sendMessage({type: "collection-init", sessionId});
+    } catch { /* Session state below remains authoritative if initialization failed. */ }
+    finally { collectionBusy = false; }
+    await syncCollection();
+  }
   // 読み込み完了前の「読み込み中」件数をすぐ出す
   applyFilters();
 }

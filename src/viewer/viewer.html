@@ -52,6 +52,11 @@
 
       <!-- フィルター -->
       <div class="filters">
+      <div class="collection-controls">
+        <label><input id="collection-toggle" type="checkbox" role="switch" disabled />
+          <span data-i18n="collection.label">Continuous collection</span></label>
+        <span id="collection-status" role="status" aria-live="polite"></span>
+      </div>
         <div class="save-filter-row"><button id="save-filters" data-i18n="filter.save" disabled>Save settings</button></div>
         <p id="save-filter-status" role="status" aria-live="polite"></p>
         <div class="size-filter-group">

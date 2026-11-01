@@ -4,6 +4,14 @@ export type MessageParams = Record<string, string | number>;
 
 /** 辞書キーは en.ts のキーを正とする */
 export type MessageKey =
+  | "collection.label"
+  | "collection.on"
+  | "collection.off"
+  | "collection.source"
+  | "collection.limit"
+  | "collection.error"
+  | "collection.other"
+  | "collection.unavailable"
   | "page.title"
   | "support.link"
   | "filter.minSizeTitle"
