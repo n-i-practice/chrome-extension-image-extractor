@@ -28,7 +28,7 @@ const IMAGES = [
 async function createViewerHarness(t, {
   images = IMAGES, cached = false, autoLoad = true,
   search = "?id=test-session", notice, sessionReadFails = false,
-  onOpened, pendingFallback = false,
+  onOpened, pendingFallback = false, savedFilters,
 } = {}) {
   const errors = [];
   const virtualConsole = new VirtualConsole();
@@ -47,7 +47,7 @@ async function createViewerHarness(t, {
   });
   window.innerWidth = 1000;
   window.innerHeight = 800;
-  const localStorage = { locale: "en" };
+  const localStorage = { locale: "en", filterSettings: savedFilters };
   const listeners = new Set();
   const timers = new Map();
   let timerId = 0;
@@ -139,6 +139,14 @@ async function createViewerHarness(t, {
     message, sent, sessionReads: () => sessionReads,
     listenerCount: () => listeners.size,
     timerCount: () => timers.size,
+    async expireSettingsNotice() {
+      for (const [id, timer] of timers) {
+        if (timer.ms !== 3000) continue;
+        timers.delete(id);
+        timer.callback();
+      }
+      await nextTurn();
+    },
     async expireFallback() {
       for (const [id, timer] of timers) {
         if (timer.ms !== 8000) throw new Error("Unexpected timer duration");

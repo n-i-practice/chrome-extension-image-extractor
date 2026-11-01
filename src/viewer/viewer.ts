@@ -112,6 +112,56 @@ const DEFAULT_MIN_SIZE = 400;
 let committedMinWidth: number = DEFAULT_MIN_SIZE;
 let committedMinHeight: number = DEFAULT_MIN_SIZE;
 
+const saveFiltersButton = document.getElementById("save-filters") as HTMLButtonElement;
+const saveFilterStatus = document.getElementById("save-filter-status") as HTMLElement;
+let settingsNotice: "filter.saved" | "filter.saveFailed" | "filter.loadFailed" | null = null;
+let settingsNoticeTimer: number | undefined;
+
+function renderSettingsNotice(): void {
+  saveFilterStatus.textContent = settingsNotice ? t(settingsNotice) : "";
+  saveFilterStatus.dataset.result = !settingsNotice ? "" :
+    settingsNotice === "filter.saved" ? "success" : "error";
+}
+
+async function restoreFilters(): Promise<void> {
+  try {
+    const { filterSettings: v } = await chrome.storage.local.get("filterSettings");
+    if (v && Number.isSafeInteger(v.minWidth) && v.minWidth >= 0 &&
+        Number.isSafeInteger(v.minHeight) && v.minHeight >= 0 &&
+        typeof v.hideSvg === "boolean" && typeof v.hideGif === "boolean") {
+      committedMinWidth = v.minWidth; committedMinHeight = v.minHeight;
+      minWidthInput.value = String(v.minWidth); minHeightInput.value = String(v.minHeight);
+      filterSvgCheckbox.checked = v.hideSvg; filterGifCheckbox.checked = v.hideGif;
+    }
+  } catch { settingsNotice = "filter.loadFailed"; }
+  saveFiltersButton.disabled = false;
+}
+saveFiltersButton.addEventListener("click", async () => {
+  saveFiltersButton.disabled = true;
+  window.clearTimeout(settingsNoticeTimer);
+  settingsNoticeTimer = undefined;
+  settingsNotice = null;
+  saveFilterStatus.textContent = "";
+  try {
+    await chrome.storage.local.set({ filterSettings: {
+      minWidth: committedMinWidth, minHeight: committedMinHeight,
+      hideSvg: filterSvgCheckbox.checked, hideGif: filterGifCheckbox.checked,
+    } });
+    settingsNotice = "filter.saved";
+  } catch { settingsNotice = "filter.saveFailed"; }
+  finally {
+    saveFiltersButton.disabled = false;
+    renderSettingsNotice();
+    if (settingsNotice === "filter.saved") {
+      settingsNoticeTimer = window.setTimeout(() => {
+        settingsNotice = null;
+        saveFilterStatus.textContent = "";
+        settingsNoticeTimer = undefined;
+      }, 3000);
+    }
+  }
+});
+
 function commitMinSizeFilter(): void {
   const widthValue = Number(minWidthInput.value || "0");
   const heightValue = Number(minHeightInput.value || "0");
@@ -522,6 +572,7 @@ function renderNotices(): void {
 /** 静的・動的文言を現在の locale で再適用する */
 function refreshI18n(): void {
   applyStaticI18n();
+  renderSettingsNotice();
   localeSelect.value = getLocale();
   updateInfoText();
   updateFilterInfo();
@@ -659,6 +710,7 @@ localeSelect.addEventListener("change", () => {
 });
 
 async function init(): Promise<void> {
+  await restoreFilters();
   await resolveLocale();
   refreshI18n();
 

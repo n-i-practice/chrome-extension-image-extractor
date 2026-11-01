@@ -410,3 +410,31 @@ header {
   border-radius: 8px;
   margin-top: 20px;
 }
+
+/* Keep the original filter rows and height; reserve space on their right. */
+.filters {
+  position: relative;
+  padding-right: 192px;
+}
+.save-filter-row {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+}
+#save-filters { padding: 6px 12px; cursor: pointer; }
+#save-filter-status {
+  position: absolute;
+  top: 54px;
+  text-align: right;
+  right: 16px;
+  width: 152px;
+  max-height: calc(100% - 62px);
+  overflow: auto;
+  margin: 0;
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+#save-filter-status { white-space: pre-line; }
+#save-filter-status[data-result="success"] { color: #167238; }
+#save-filter-status[data-result="error"] { color: #b42318; }
