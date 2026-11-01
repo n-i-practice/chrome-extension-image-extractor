@@ -35,3 +35,16 @@ export function viewerTabSessionKey(tabId: number): string {
 export function viewerRefsSessionKey(id: string): string {
   return `${VIEWER_REFS_KEY_PREFIX}${id}`;
 }
+
+/** 継続収集の状態（元ページ・配信識別子・停止理由）。 */
+export const COLLECTION_KEY_PREFIX = "collection:";
+
+export function collectionSessionKey(id: string): string {
+  return `${COLLECTION_KEY_PREFIX}${id}`;
+}
+
+export function collectionIdFromKey(key: string): string | null {
+  return key.startsWith(COLLECTION_KEY_PREFIX)
+    ? key.slice(COLLECTION_KEY_PREFIX.length)
+    : null;
+}

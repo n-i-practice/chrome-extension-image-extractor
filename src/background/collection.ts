@@ -1,15 +1,35 @@
+import { asFilterSettings } from "../shared/filter-settings";
 import { MAX_SESSION_IMAGES } from "../shared/limits";
 import { normalizeAndDedupeUrls } from "../shared/normalize-url";
-import { imagesSessionKey, viewerRefsSessionKey } from "../shared/session-keys";
+import {
+  collectionSessionKey,
+  collectionIdFromKey,
+  imagesSessionKey,
+  viewerRefsSessionKey,
+} from "../shared/session-keys";
 
-export type CollectionState = { sourceTab: number; documentId?: string; enabled: boolean; token: string;
-  initialized?: boolean; reason?: "off" | "source" | "limit" | "error" | "other" };
-export const collectionKey = (id: string) => `collection:${id}`;
+export type CollectionState = {
+  sourceTab: number;
+  documentId?: string;
+  enabled: boolean;
+  token: string;
+  initialized?: boolean;
+  reason?: "off" | "source" | "limit" | "error" | "other";
+};
 
-export async function stopCollection(id: string, state: CollectionState, reason: CollectionState["reason"] = "off") {
-  try { await chrome.tabs.sendMessage(state.sourceTab, {type: "collection-stop", token: state.token}); } catch { /* source closed */ }
+export async function stopCollection(
+  id: string,
+  state: CollectionState,
+  reason: CollectionState["reason"] = "off",
+) {
+  // 未開始・停止済みの一覧では、元ページへの停止通知は不要。
+  if (state.enabled && state.token) {
+    try {
+      await chrome.tabs.sendMessage(state.sourceTab, {type: "collection-stop", token: state.token});
+    } catch { /* 元ページが閉じられた場合も状態の更新を続ける。 */ }
+  }
   const stopped = {...state, enabled: false, token: "", reason};
-  await chrome.storage.session.set({[collectionKey(id)]: stopped});
+  await chrome.storage.session.set({[collectionSessionKey(id)]: stopped});
   return stopped;
 }
 
@@ -19,33 +39,37 @@ export function installCollection(queue: <T>(op: () => Promise<T>) => Promise<T>
     void queue(async () => {
       const id = message.sessionId;
       if (typeof id !== "string") return {enabled: false};
-      const key = collectionKey(id);
+      const key = collectionSessionKey(id);
       const imageKey = imagesSessionKey(id);
       const refsKey = viewerRefsSessionKey(id);
       const data = await chrome.storage.session.get([key, imageKey, refsKey]);
       let state = data[key] as CollectionState | undefined;
       if (!state || !Array.isArray(data[imageKey])) return {enabled: false, reason: "source"};
       const images = data[imageKey] as string[];
+      const refs = data[refsKey];
+      const viewerRefs = Array.isArray(refs) ? refs : [];
       if (message.type === "collection-toggle" || message.type === "collection-init") {
         if (!sender.url?.startsWith(chrome.runtime.getURL("viewer/viewer.html")) ||
-            !data[refsKey]?.includes(sender.tab?.id)) return {enabled: false, reason: "error"};
+            !viewerRefs.includes(sender.tab?.id)) return {enabled: false, reason: "error"};
         let enabled = message.enabled === true;
         if (message.type === "collection-init") {
           if (state.initialized || state.enabled || state.reason) return state;
           const {filterSettings} = await chrome.storage.local.get("filterSettings");
-          enabled = filterSettings?.continuousCollection === true;
+          enabled = asFilterSettings(filterSettings).continuousCollection === true;
         }
         state = {...state, initialized: true};
         await chrome.storage.session.set({[key]: state});
         if (!enabled) return stopCollection(id, state);
         if (state.reason === "source") return state;
         if (images.length >= MAX_SESSION_IMAGES) return stopCollection(id, state, "limit");
-        // Stop another list collecting the same source before starting this one.
+        // 同じ元ページを監視する別の一覧を停止してから開始する。
         const all = await chrome.storage.session.get(null);
         for (const [otherKey, other] of Object.entries(all)) {
           const value = other as CollectionState;
-          if (otherKey.startsWith("collection:") && otherKey !== key && value.enabled && value.sourceTab === state.sourceTab)
-            await stopCollection(otherKey.slice(11), value, "other");
+          const otherId = collectionIdFromKey(otherKey);
+          if (otherId !== null && otherKey !== key && value.enabled && value.sourceTab === state.sourceTab) {
+            await stopCollection(otherId, value, "other");
+          }
         }
         const next = {...state, enabled: true, token: crypto.randomUUID(), reason: undefined};
         await chrome.storage.session.set({[key]: next});
@@ -55,16 +79,26 @@ export function installCollection(queue: <T>(op: () => Promise<T>) => Promise<T>
             state.documentId ? {documentId: state.documentId} : undefined);
           if (!reply?.ok) throw new Error("Source unavailable");
           return next;
-        } catch { return stopCollection(id, next, "source"); }
+        } catch {
+          return stopCollection(id, next, "source");
+        }
       }
-      if (!state.enabled || message.token !== state.token || sender.tab?.id !== state.sourceTab ||
-          (state.documentId && sender.documentId !== state.documentId)) return {enabled: false};
-      if (!data[refsKey]?.length) return stopCollection(id, state);
+      // 停止前の配信や、別のタブ・ドキュメントからの配信は拒否する。
+      if (
+        !state.enabled || message.token !== state.token ||
+        sender.tab?.id !== state.sourceTab ||
+        (state.documentId && sender.documentId !== state.documentId)
+      ) {
+        return {enabled: false};
+      }
+      if (!viewerRefs.length) return stopCollection(id, state);
       const payload = Array.isArray(message.payload) ? message.payload.filter((v: unknown) => typeof v === "string").slice(0, MAX_SESSION_IMAGES) : [];
       const merged = normalizeAndDedupeUrls([...images, ...payload]).slice(0, MAX_SESSION_IMAGES);
       try {
         if (merged.length !== images.length) await chrome.storage.session.set({[imageKey]: merged});
-      } catch { return stopCollection(id, state, "error"); }
+      } catch {
+        return stopCollection(id, state, "error");
+      }
       if (merged.length >= MAX_SESSION_IMAGES) return stopCollection(id, state, "limit");
       return state;
     }).then(respond).catch(() => respond({enabled: false, reason: "error"}));
@@ -75,8 +109,10 @@ export function installCollection(queue: <T>(op: () => Promise<T>) => Promise<T>
       const all = await chrome.storage.session.get(null);
       for (const [key, value] of Object.entries(all)) {
         const state = value as CollectionState;
-        if (key.startsWith("collection:") && state.sourceTab === tabId)
-          await stopCollection(key.slice(11), state, "source");
+        const id = collectionIdFromKey(key);
+        if (id !== null && state.sourceTab === tabId) {
+          await stopCollection(id, state, "source");
+        }
       }
     }).catch(console.error);
   };

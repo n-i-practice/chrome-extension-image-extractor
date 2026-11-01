@@ -1,7 +1,8 @@
-import { collectionKey, installCollection, stopCollection } from "./collection";
+import { installCollection, stopCollection, type CollectionState } from "./collection";
 import { MAX_SESSION_IMAGES } from "../shared/limits";
 import { normalizeAndDedupeUrls } from "../shared/normalize-url";
 import {
+  collectionSessionKey,
   imagesNoticeSessionKey,
   imagesSessionKey,
   type ImagesNotice,
@@ -90,14 +91,15 @@ async function unregisterViewerTabUnlocked(tabId: number): Promise<void> {
   const nextRefs = refs.filter((n) => n !== tabId);
 
   if (nextRefs.length === 0) {
-    const saved = await chrome.storage.session.get(collectionKey(id));
-    if (saved[collectionKey(id)]) await stopCollection(id, saved[collectionKey(id)]);
+    const saved = await chrome.storage.session.get(collectionSessionKey(id));
+    const collection = saved[collectionSessionKey(id)] as CollectionState | undefined;
+    if (collection) await stopCollection(id, collection);
     await chrome.storage.session.remove([
       tabKey,
       refsKey,
       imagesSessionKey(id),
       imagesNoticeSessionKey(id),
-      collectionKey(id),
+      collectionSessionKey(id),
     ]);
     pendingFallbackImages.delete(id);
     console.log("Removed session images (last viewer closed):", tabId, id);
@@ -147,7 +149,7 @@ async function openViewerTab(
         chrome.storage.session.remove([
           imagesSessionKey(id),
           imagesNoticeSessionKey(id),
-          collectionKey(id),
+          collectionSessionKey(id),
         ]),
       );
     } catch (cleanupError) {
@@ -200,7 +202,7 @@ async function deliverImagesToViewer(
     await chrome.storage.session.set({
       [imagesKey]: capped.images,
       [noticeKey]: sessionNotice,
-      ...(source?.tab?.id != null ? {[collectionKey(id)]: {sourceTab: source.tab.id, documentId: source.documentId, enabled: false, token: ""}} : {}),
+      ...(source?.tab?.id != null ? {[collectionSessionKey(id)]: {sourceTab: source.tab.id, documentId: source.documentId, enabled: false, token: ""}} : {}),
     });
   } catch (error) {
     console.warn("session save failed; falling back to message delivery", error);

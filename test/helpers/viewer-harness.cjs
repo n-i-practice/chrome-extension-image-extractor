@@ -28,7 +28,7 @@ const IMAGES = [
 async function createViewerHarness(t, {
   images = IMAGES, cached = false, autoLoad = true,
   search = "?id=test-session", notice, sessionReadFails = false,
-  onOpened, pendingFallback = false, savedFilters, collectionState,
+  onOpened, registrationFails = false, pendingFallback = false, savedFilters, collectionState,
 } = {}) {
   const errors = [];
   const virtualConsole = new VirtualConsole();
@@ -85,6 +85,7 @@ async function createViewerHarness(t, {
       },
       async sendMessage(payload) {
         sent.push(payload);
+        if (payload.type === "viewer-opened" && registrationFails) throw new Error("Registration failed");
         if (onOpened) onOpened(message);
       },
     },

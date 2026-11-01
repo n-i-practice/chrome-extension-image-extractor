@@ -52,11 +52,48 @@ test('保存通知は3秒で消え、再保存でタイマーを更新する', a
 });
 
 for(const enabled of [true,false]) test('継続収集の現在のON/OFFを明示保存する: '+enabled,async t=>{
- const h=await createViewerHarness(t,{images:[],collectionState:{enabled}});
+ const h=await createViewerHarness(t,{images:[],collectionState:{enabled, reason: enabled ? undefined : "off"}});
  h.el('save-filters').click(); await tick();
  const {filterSettings}=await h.window.chrome.storage.local.get('filterSettings');
  assert.equal(filterSettings.continuousCollection,enabled);
  await h.collectionUpdate([],{enabled:false,reason:'source'});
  assert.equal((await h.window.chrome.storage.local.get('filterSettings')).filterSettings.continuousCollection,enabled);
  assert.ok(h.el('collection-toggle').closest('.filters'));
+});
+
+for (const reason of ['source', 'limit', 'error', 'other']) {
+ test('自動停止後にサイズを保存しても別一覧で保存したONを維持する: ' + reason, async t => {
+  const h = await createViewerHarness(t, {
+   collectionState: {enabled: false, reason},
+   savedFilters: {minWidth: 400, minHeight: 400, hideSvg: false, hideGif: false, continuousCollection: false},
+  });
+  // 起動後、別の一覧からONが保存された状況も再現する。
+  await h.window.chrome.storage.local.set({filterSettings: {continuousCollection: true}});
+  h.el('min-width').value = '250';
+  h.el('apply-size-filter').click();
+  h.el('save-filters').click();
+  await tick();
+  const {filterSettings} = await h.window.chrome.storage.local.get('filterSettings');
+  assert.equal(filterSettings.continuousCollection, true);
+  assert.equal(filterSettings.minWidth, 250);
+ });
+}
+test('明示的なOFFを保存すると保存済みONを上書きする', async t => {
+ const h = await createViewerHarness(t, {
+  collectionState: {enabled: false, reason: 'off'},
+  savedFilters: {continuousCollection: true},
+ });
+ h.el('save-filters').click();
+ await tick();
+ assert.equal((await h.window.chrome.storage.local.get('filterSettings')).filterSettings.continuousCollection, false);
+});
+
+for (const saved of [true, false]) test('理由のない停止状態では保存済み設定を維持する: ' + saved, async t => {
+ const h = await createViewerHarness(t, {
+  collectionState: {enabled: false},
+  savedFilters: {continuousCollection: saved},
+ });
+ h.el('save-filters').click();
+ await tick();
+ assert.equal((await h.window.chrome.storage.local.get('filterSettings')).filterSettings.continuousCollection, saved);
 });

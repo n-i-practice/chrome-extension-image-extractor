@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "vite",
     "test": "node --test test/*.test.cjs",
+    "typecheck": "tsc --noEmit",
     "test:session": "node --test test/session.test.cjs",
     "test:viewer": "node --test test/viewer.test.cjs",
     "test:filter": "node --test test/filter.test.cjs",
@@ -33,6 +34,7 @@
     "@types/chrome": "^0.2.7",
     "esbuild": "^0.28.2",
     "jsdom": "^30.1.1",
+    "typescript": "^7.0.2",
     "vite": "^8.2.2"
   }
 }

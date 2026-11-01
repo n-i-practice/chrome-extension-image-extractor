@@ -14,8 +14,10 @@ import {
   setLocale,
   t,
 } from "../i18n";
+import { asFilterSettings } from "../shared/filter-settings";
 import { MAX_SESSION_IMAGES } from "../shared/limits";
 import {
+  collectionSessionKey,
   imagesNoticeSessionKey,
   imagesSessionKey,
   type ImagesNotice,
@@ -126,10 +128,11 @@ function renderSettingsNotice(): void {
 
 async function restoreFilters(): Promise<void> {
   try {
-    const { filterSettings: v } = await chrome.storage.local.get("filterSettings");
+    const { filterSettings } = await chrome.storage.local.get("filterSettings");
+    const v = asFilterSettings(filterSettings);
     savedContinuousCollection = v?.continuousCollection === true;
-    if (v && Number.isSafeInteger(v.minWidth) && v.minWidth >= 0 &&
-        Number.isSafeInteger(v.minHeight) && v.minHeight >= 0 &&
+    if (typeof v.minWidth === "number" && Number.isSafeInteger(v.minWidth) && v.minWidth >= 0 &&
+        typeof v.minHeight === "number" && Number.isSafeInteger(v.minHeight) && v.minHeight >= 0 &&
         typeof v.hideSvg === "boolean" && typeof v.hideGif === "boolean") {
       committedMinWidth = v.minWidth; committedMinHeight = v.minHeight;
       minWidthInput.value = String(v.minWidth); minHeightInput.value = String(v.minHeight);
@@ -146,12 +149,20 @@ saveFiltersButton.addEventListener("click", async () => {
   settingsNotice = null;
   saveFilterStatus.textContent = "";
   try {
+    // ONまたは明示的なOFFだけを保存し、初期化未完了・自動停止は除外する。
+    const canSaveCollection = collectionState?.enabled === true || collectionState?.reason === "off";
+    let continuousCollection = collectionState?.enabled ?? savedContinuousCollection;
+    if (!canSaveCollection) {
+      // 別の一覧で更新された保存値も維持する。
+      const {filterSettings} = await chrome.storage.local.get("filterSettings");
+      continuousCollection = asFilterSettings(filterSettings).continuousCollection === true;
+    }
     await chrome.storage.local.set({ filterSettings: {
       minWidth: committedMinWidth, minHeight: committedMinHeight,
       hideSvg: filterSvgCheckbox.checked, hideGif: filterGifCheckbox.checked,
-      continuousCollection: collectionState?.enabled ?? savedContinuousCollection,
+      continuousCollection,
     } });
-    savedContinuousCollection = collectionState?.enabled ?? savedContinuousCollection;
+    savedContinuousCollection = continuousCollection;
     settingsNotice = "filter.saved";
   } catch { settingsNotice = "filter.saveFailed"; }
   finally {
@@ -204,10 +215,14 @@ function syncCollection(): Promise<void> {
   liveRefresh = liveRefresh.then(async () => {
     if (!liveId) return;
     const imageKey = imagesSessionKey(liveId);
-    const key = `collection:${liveId}`;
+    const key = collectionSessionKey(liveId);
     const data = await chrome.storage.session.get([imageKey, key]);
-    collectionState = data[key] ?? null;
-    for (const url of data[imageKey] ?? []) {
+    const state = data[key];
+    collectionState = state && typeof state === "object" && "enabled" in state && typeof state.enabled === "boolean"
+      ? {enabled: state.enabled, reason: "reason" in state && typeof state.reason === "string" ? state.reason : undefined}
+      : null;
+    const images = data[imageKey];
+    for (const url of Array.isArray(images) ? images : []) {
       if (typeof url !== "string" || knownImages.has(url) || knownImages.size >= MAX_SESSION_IMAGES) continue;
       knownImages.add(url);
       totalImageCount = knownImages.size;
@@ -787,11 +802,15 @@ async function init(): Promise<void> {
       : null;
 
   // 複製タブでも参照カウントに載せる（background が id ごとの生存管理をする）
+  let registrationFailed = false;
   if (sessionId) {
-    await chrome.runtime.sendMessage({
-      type: "viewer-opened",
-      sessionId,
-    });
+    try {
+      await chrome.runtime.sendMessage({type: "viewer-opened", sessionId});
+    } catch (error) {
+      // 参照登録に失敗しても、取得済み画像の表示は続ける。
+      registrationFailed = true;
+      console.error("Failed to register viewer:", error);
+    }
   }
 
   let images: string[] = [];
@@ -832,10 +851,10 @@ async function init(): Promise<void> {
     const record = createImageRecord(url);
     createCard(record);
   });
-  if (sessionId && delivery !== "fallback" && !pageError) {
+  if (sessionId && delivery !== "fallback" && !pageError && !registrationFailed) {
     liveId = sessionId;
     chrome.storage.onChanged?.addListener((changes, area) => {
-      if (area === "session" && (changes[imagesSessionKey(sessionId)] || changes[`collection:${sessionId}`])) void syncCollection();
+      if (area === "session" && (changes[imagesSessionKey(sessionId)] || changes[collectionSessionKey(sessionId)])) void syncCollection();
     });
     collectionBusy = true; renderCollection();
     try {
