@@ -2,7 +2,9 @@
 
 Webページ内の画像を抽出し、別タブの一覧でまとめて確認するChrome拡張です。画像のサイズや拡張子を確認し、拡大・原寸表示で閲覧できます。Manifest V3に対応しています。
 
-バージョン1.0は2026-10-24にChrome Web Storeへ審査申請済みです。現在は審査結果待ちで、ストア公開はまだ確認していません。進捗は [TODO](docs/TODO.md) を参照してください。
+バージョン1.0はChrome Web Storeで公開済みです（2026-10-26、ユーザー報告）。[ストアからインストール](https://chromewebstore.google.com/detail/image-extractor/imepdpgnjecdhoininglkmpdmkghindk)できます。公開版の動作確認も同日に完了しました。今後の作業は [TODO](docs/TODO.md) を参照してください。
+
+管理者向け：[Developer Dashboard](https://chrome.google.com/webstore/devconsole/)（[開き方・審査状況の確認手順](docs/STORE_LISTING.md#developer-dashboardの開き方)）。
 
 ## 主な機能
 

@@ -1,6 +1,6 @@
 # Image Extractor 掲載素材
 
-2026-10-24：紹介画像v2・日英それぞれ3枚のスクリーンショットをストアに登録し、審査申請済み。現在は審査結果待ち。
+2026-10-24：紹介画像v2・日英それぞれ3枚のスクリーンショットをストアに登録し、審査申請済み。2026-10-26に[ストア公開](https://chromewebstore.google.com/detail/image-extractor/imepdpgnjecdhoininglkmpdmkghindk)と公開版の動作確認を完了（ユーザー報告）。
 
 ## 作成済み
 

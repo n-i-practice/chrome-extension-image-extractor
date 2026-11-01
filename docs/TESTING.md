@@ -4,6 +4,10 @@
 
 現在の自動テストは101ケース。2026-10-24の再実行ですべて成功した。この再実行は自動テストのみで、主要実機確認の実施日は変更しない。
 
+## 公開版の動作確認（2026-10-26）
+
+ユーザーより、[Chrome Web Store公開版](https://chromewebstore.google.com/detail/image-extractor/imepdpgnjecdhoininglkmpdmkghindk)の動作確認完了の報告を受けた。個別の確認操作・Chromeバージョン・確認サイトは未記録。この報告を、追加条件の全項目やKo-fiの表示・遷移を個別に検証した記録としては扱わない。
+
 ## 整備の段階
 
 1. セッション管理：自動テストを追加済み。Chrome での確認手順は下記。
