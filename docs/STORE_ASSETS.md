@@ -56,3 +56,7 @@
 ## Chrome公式の画像要件
 
 紹介画像は440×280px。スクリーンショットは1〜5枚、1280×800pxまたは640×400pxで、角丸や余白を付けない。スクリーンショットは言語別に登録でき、紹介画像は言語共通。制作時の基準は [Chrome公式の画像案内](https://developer.chrome.com/docs/webstore/images) を参照する（2026-10-20確認）。
+
+## 1.1.0向け更新（2026-11-02、未登録）
+
+日英の一覧画像（`assets/store/screenshots/ja/01-grid.jpg`・`assets/store/screenshots/en/01-grid.jpg`）をChrome for Testingの実画面から1280×800のJPEGで撮り直した。継続収集ONと設定保存ボタンを表示し、フィルターは400×400、SVG/GIF非表示はOFF、デモ8枚中7枚を表示する。紹介画像v2と拡大・原寸の共通画像は引き続き使用できる。Dashboardへの画像更新は未実施。

@@ -2,7 +2,7 @@
 
 Created: October 16, 2026
 
-Updated: October 21, 2026
+Updated: November 5, 2026
 
 [日本語](PRIVACY.md)
 
@@ -12,15 +12,17 @@ Image Extractor (the “Extension”) is a Chrome extension that extracts images
 
 The Extension obtains image URLs from the page on which you click the extension icon and uses them to extract, display, and filter images. It uses the source page URL to resolve relative image URLs into absolute URLs. The image list stores the resulting image URLs. The Extension has no feature that separately saves source page URLs as browsing history.
 
-The Extension also handles image dimensions, temporary identifiers needed to manage image lists (a random ID for each list, viewer tab IDs, and the associations between tabs and lists), image counts, and the display language. These identifiers are used to manage list retention and deletion. The display language is determined by your browser settings and your selection.
+Turning on Continuous collection in the viewer monitors element additions, attribute changes, and similar changes in the source page on which you clicked the icon. The Extension rechecks image URLs and adds them to the same list. Turning it off stops monitoring and additions. It is off by default. If you save it as on with Save settings, collection also starts in new lists opened by your next icon clicks. Collection continues through SPA URL changes that keep the same underlying document. It stops when the source page reloads, navigates to a different document, or closes, the last viewer tab for the list closes or navigates away, the list reaches its 1,500-image limit, or another stopping condition occurs.
+
+The Extension also handles image dimensions, temporary identifiers needed to manage image lists (a random ID for each list, viewer and source tab IDs, the source document ID, associations between tabs and lists, and a delivery token), image counts, collection state and stop reasons, the display language, and saved list settings. These identifiers are used to manage list retention and deletion, identify the monitored page, and reject delayed deliveries. The display language is determined by your browser settings and your selection.
 
 The Extension does not automatically collect images from pages you have not activated it on, or collect your entire browsing history.
 
 ## Storage and deletion
 
-Image URLs and list management information are stored temporarily in the browser's session storage for the Extension. The Extension performs deletion when you close the last viewer tab displaying the same list. If temporary data remains because deletion fails, processing is interrupted, or a similar issue occurs, it is cleared when the browser exits and restarts.
+Image URLs and list management information are stored temporarily in the browser's session storage for the Extension. The Extension performs deletion when the last viewer tab displaying the list closes or navigates away. If temporary data remains because deletion fails, processing is interrupted, or a similar issue occurs, it is cleared when the browser exits and restarts.
 
-Image dimensions and display state are also used temporarily. Your display language is saved separately for future use and can be changed in the viewer. Uninstalling the Extension removes its stored data.
+Image dimensions and display state are also used temporarily. Your display language and the minimum width, minimum height, Hide SVG, Hide GIF, and Continuous collection on/off preferences saved with Save settings are kept in the browser's local extension storage (`chrome.storage.local`) for future use, including after browser restarts. Saved list settings contain no image URLs or source page URLs. You can change and save these settings again in the viewer. Automatic stops do not overwrite the saved on/off preference. Uninstalling the Extension removes its stored data.
 
 Chrome manages any cache and browsing history it saves separately from the Extension's temporary data. The Extension does not perform any operation to delete them when you close the viewer. What Chrome records when loading images or using the viewer depends on Chrome's behavior and settings. The Extension does not persistently save image files to its own storage location.
 

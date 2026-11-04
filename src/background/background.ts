@@ -44,7 +44,10 @@ function registerViewerTab(tabId: number, id: string): Promise<void> {
     const tabKey = viewerTabSessionKey(tabId);
     const refsKey = viewerRefsSessionKey(id);
 
-    const existing = await chrome.storage.session.get(refsKey);
+    const existing = await chrome.storage.session.get([tabKey, refsKey]);
+    if (typeof existing[tabKey] === "string" && existing[tabKey] !== id) {
+      await unregisterViewerTabUnlocked(tabId);
+    }
     const refs: number[] = Array.isArray(existing[refsKey])
       ? (existing[refsKey] as number[]).filter((n) => typeof n === "number")
       : [];
@@ -330,6 +333,24 @@ chrome.runtime.onMessage.addListener(
 // viewer タブを閉じたら参照を外す（F5 では発火しない）
 chrome.tabs.onRemoved.addListener((tabId) => {
   void unregisterViewerTab(tabId);
+});
+chrome.tabs.onReplaced.addListener((_added, removed) => {
+  void unregisterViewerTab(removed);
+});
+
+// Viewerタブが別ページに使われた場合も参照を外す。同じ一覧の再読み込みは維持する。
+chrome.tabs.onUpdated.addListener((tabId, change) => {
+  if (!change.status && !change.url) return;
+  void enqueueSessionOp(async () => {
+    const tabKey = viewerTabSessionKey(tabId);
+    const id = (await chrome.storage.session.get(tabKey))[tabKey];
+    if (typeof id !== "string") return;
+    const tab = await chrome.tabs.get(tabId);
+    const url = tab.url ? new URL(tab.url) : null;
+    if (url?.href.split(/[?#]/)[0] === chrome.runtime.getURL("viewer/viewer.html") &&
+        url.searchParams.get("id") === id) return;
+    await unregisterViewerTabUnlocked(tabId);
+  }).catch(console.error);
 });
 
 installCollection(enqueueSessionOp);

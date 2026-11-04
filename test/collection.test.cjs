@@ -102,3 +102,115 @@ test('未開始や停止済みの一覧では元ページに停止通知を送�
  await toggle(false);
  assert.equal(h.sent().filter(item => item.message.type === 'collection-stop').length, 1);
 });
+
+test('SPAのloading/completeでも同じdocumentならONと配信トークンを保持する', async () => {
+ const {h, id, toggle, batch} = await setup();
+ const state = await toggle(true);
+ h.sameDocumentNavigation(10000);
+ await h.settle();
+ assert.equal(h.snapshot()['collection:' + id].enabled, true);
+ assert.equal(h.snapshot()['collection:' + id].token, state.token);
+ assert.ok(h.documentChecks().some(target => target.tabId === 10000 && target.frameIds[0] === 0));
+ await batch(state.token, [b]);
+ assert.deepEqual(h.snapshot()['images:' + id], [a, b]);
+});
+
+test('実移動の開始時に旧documentが残っていても完了時に停止する', async () => {
+ const {h, id, toggle} = await setup();
+ await toggle(true);
+ h.beginNavigation(10000);
+ await h.settle();
+ assert.equal(h.snapshot()['collection:' + id].enabled, true);
+ h.finishNavigation(10000);
+ await h.settle();
+ assert.equal(h.snapshot()['collection:' + id].reason, 'source');
+});
+
+test('元documentのpagehide通知は停止し、古い・別documentの通知は無視する', async () => {
+ const {h, id, toggle} = await setup();
+ const old = await toggle(true);
+ const current = await toggle(true);
+ const leave = token => ({type: 'collection-source-left', sessionId: id, token});
+ await h.request(leave(old.token), {tab: {id: 10000}, documentId: 'doc1'});
+ await h.request(leave(current.token), {tab: {id: 10000}, documentId: 'other'});
+ assert.equal(h.snapshot()['collection:' + id].enabled, true);
+ await h.request(leave(current.token), {tab: {id: 10000}, documentId: 'doc1'});
+ assert.equal(h.snapshot()['collection:' + id].reason, 'source');
+});
+for (const enabled of [false, true]) {
+ for (const navigation of ['sameDocumentNavigation', 'navigate']) {
+  test(`元タブ遷移で画像・参照・保存設定を保つ: ${enabled ? 'ON' : 'OFF'} / ${navigation}`, async () => {
+   const saved = {continuousCollection: true, minWidth: 700};
+   const {h, id, tab, toggle} = await setup([a, b], saved);
+   if (enabled) await toggle(true);
+   else {await toggle(true); await toggle(false);}
+   const before = h.snapshot();
+   h[navigation](10000);
+   await h.settle();
+   const after = h.snapshot();
+   assert.deepEqual(after['images:' + id], before['images:' + id]);
+   assert.deepEqual(after['viewerRefs:' + id], [tab.id]);
+   if (navigation === 'sameDocumentNavigation') {
+    assert.deepEqual(after['collection:' + id], before['collection:' + id]);
+   } else {
+    assert.equal(after['collection:' + id].reason, 'source');
+    assert.equal(after['collection:' + id].enabled, false);
+   }
+   h.closeTabs([tab.id]);
+   await h.settle();
+   assert.equal(h.snapshot()['images:' + id], undefined);
+   assert.deepEqual(saved, {continuousCollection: true, minWidth: 700});
+  });
+ }
+}
+
+test('元ページの確認権限が失われても停止し、他のViewerの操作を妨げない', async () => {
+ const {h, id, toggle} = await setup();
+ await toggle(false);
+ h.failNext('script.document');
+ h.beginNavigation(10000);
+ await h.settle();
+ assert.equal(h.snapshot()['collection:' + id].reason, 'source');
+ assert.equal((await toggle(true)).enabled, false);
+ assert.deepEqual(h.snapshot()['images:' + id], [a]);
+});
+
+test('移動後に遅れて届いたOFFで、元ページ終了の状態を上書きしない', async () => {
+ const {h, toggle} = await setup();
+ await toggle(true);
+ h.navigate(10000);
+ assert.equal((await toggle(false)).reason, 'source');
+ assert.equal((await toggle(true)).reason, 'source');
+});
+
+test('Viewer再読み込みと別ページへの移動を区別し、最後の参照だけで停止する', async () => {
+ const {h, id, tab, toggle} = await setup();
+ await toggle(true);
+ const copy = h.duplicate(tab);
+ h.viewerOpened(copy);
+ await h.settle();
+ h.changeViewerPage(tab.id, tab.url);
+ await h.settle();
+ assert.deepEqual(h.snapshot()['viewerRefs:' + id], [tab.id, copy.id]);
+ h.changeViewerPage(copy.id, undefined); // 権限のない遷移先のURLは取得できない。
+ await h.settle();
+ assert.deepEqual(h.snapshot()['viewerRefs:' + id], [tab.id]);
+ assert.equal(h.snapshot()['collection:' + id].enabled, true);
+ h.changeViewerPage(tab.id, 'https://example.test/other');
+ await h.settle();
+ assert.equal(h.snapshot()['images:' + id], undefined);
+ assert.equal(h.snapshot()['collection:' + id], undefined);
+ assert.ok(h.sent().some(item => item.message.type === 'collection-stop'));
+});
+
+test('タブIDの置換で新タブに収集を引き継がず、最後のViewerの置換で一覧を削除する', async () => {
+ const {h, id, tab, toggle} = await setup();
+ await toggle(true);
+ h.replaceTab(10000);
+ await h.settle();
+ assert.equal(h.snapshot()['collection:' + id].reason, 'source');
+ assert.deepEqual(h.snapshot()['images:' + id], [a]);
+ h.replaceTab(tab.id);
+ await h.settle();
+ assert.deepEqual(h.snapshot(), {});
+});

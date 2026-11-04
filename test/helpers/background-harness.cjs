@@ -32,9 +32,11 @@ function createEvent() {
 
 function createBackgroundHarness({ closeDuringCreate = false, activeTab = true, hasExtractor = false, savedFilters } = {}) {
   const storage = {};
+  const sourceDocuments = new Map();
   const tabs = new Map();
   const createdTabs = [];
   const messages = [];
+  const documentChecks = [];
   const errors = [];
   const failures = new Map();
   function failNext(api) { failures.set(api, (failures.get(api) ?? 0) + 1); }
@@ -74,6 +76,7 @@ function createBackgroundHarness({ closeDuringCreate = false, activeTab = true, 
       clicked: createEvent(),
       message: createEvent(),
       removed: createEvent(),
+      replaced: createEvent(),
       updated: createEvent(),
     };
     const chrome = {
@@ -86,7 +89,8 @@ function createBackgroundHarness({ closeDuringCreate = false, activeTab = true, 
         local: {get: async () => ({filterSettings: savedFilters})},
         session: {
           get: (keys) => apiCall(() => {
-            if (typeof keys === "string" && keys.startsWith("viewerRefs:")) maybeFail("viewerRefs.get");
+            const requested = typeof keys === "string" ? [keys] : keys;
+            if (requested?.some(key => key.startsWith("viewerRefs:"))) maybeFail("viewerRefs.get");
             if (keys == null) return structuredClone(storage);
             const result = {};
             for (const key of typeof keys === "string" ? [keys] : keys) {
@@ -111,6 +115,12 @@ function createBackgroundHarness({ closeDuringCreate = false, activeTab = true, 
       },
       scripting: {
         executeScript: options => apiCall(() => {
+          if (options.injectImmediately) {
+            documentChecks.push(structuredClone(options.target));
+            maybeFail("script.document");
+            const documentId = sourceDocuments.get(options.target.tabId);
+            return documentId ? [{documentId, result: true}] : [];
+          }
           const isCheck = options.func?.toString().includes("typeof");
           maybeFail(isCheck ? "script.check" : "script.extract");
           return isCheck ? [{ result: hasExtractor }] : [];
@@ -122,6 +132,7 @@ function createBackgroundHarness({ closeDuringCreate = false, activeTab = true, 
           return activeTab ? [{ id: 10000 }] : [];
         }),
         onRemoved: events.removed,
+        onReplaced: events.replaced,
         onUpdated: events.updated,
         create: (options) => apiCall(async () => {
           maybeFail("tabs.create");
@@ -139,9 +150,9 @@ function createBackgroundHarness({ closeDuringCreate = false, activeTab = true, 
           if (!tabs.has(id)) throw new Error("No tab with id: " + id);
           return structuredClone(tabs.get(id));
         }),
-        sendMessage: (tabId, message) => apiCall(() => {
+        sendMessage: (tabId, message, options) => apiCall(() => {
           maybeFail("tabs.sendMessage");
-          messages.push(structuredClone({ tabId, message }));
+          messages.push(structuredClone({ tabId, message, options }));
           return {ok: true};
         }),
       },
@@ -177,13 +188,38 @@ function createBackgroundHarness({ closeDuringCreate = false, activeTab = true, 
     failNext,
     clickAction: () => events.clicked.emit(),
     sent: () => structuredClone(messages),
+    documentChecks: () => structuredClone(documentChecks),
     errors: () => [...errors],
     closeTabs,
+    replaceTab(removed) {
+      tabs.delete(removed);
+      events.replaced.emit(nextTabId++, removed);
+    },
     snapshot: () => structuredClone(storage),
     created: () => structuredClone(createdTabs),
     request(message, sender) { return new Promise(resolve => events.message.emit(message, sender, resolve)); },
-    navigate(tabId) { events.updated.emit(tabId, {status: "loading"}); },
+    navigate(tabId) {
+      sourceDocuments.set(tabId, "navigated-document");
+      events.updated.emit(tabId, {status: "loading"});
+      events.updated.emit(tabId, {status: "complete"});
+    },
+    sameDocumentNavigation(tabId) {
+      events.updated.emit(tabId, {status: "loading"});
+      events.updated.emit(tabId, {status: "complete"});
+    },
+    beginNavigation(tabId) { events.updated.emit(tabId, {status: "loading"}); },
+    changeViewerPage(tabId, url) {
+      tabs.get(tabId).url = url;
+      events.updated.emit(tabId, {status: "complete"});
+    },
+    finishNavigation(tabId) {
+      sourceDocuments.set(tabId, "navigated-document");
+      events.updated.emit(tabId, {status: "complete"});
+    },
     extract(images, sender = {}) {
+      if (sender.tab?.id != null && sender.documentId) {
+        sourceDocuments.set(sender.tab.id, sender.documentId);
+      }
       events.message.emit({ type: "image-urls", payload: images }, sender);
     },
     viewerOpened(tab) {

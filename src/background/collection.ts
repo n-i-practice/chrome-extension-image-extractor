@@ -35,7 +35,7 @@ export async function stopCollection(
 
 export function installCollection(queue: <T>(op: () => Promise<T>) => Promise<T>) {
   chrome.runtime.onMessage.addListener((message, sender, respond) => {
-    if (!["collection-init", "collection-toggle", "collection-batch"].includes(message?.type)) return;
+    if (!["collection-init", "collection-toggle", "collection-batch", "collection-source-left"].includes(message?.type)) return;
     void queue(async () => {
       const id = message.sessionId;
       if (typeof id !== "string") return {enabled: false};
@@ -57,6 +57,8 @@ export function installCollection(queue: <T>(op: () => Promise<T>) => Promise<T>
           const {filterSettings} = await chrome.storage.local.get("filterSettings");
           enabled = asFilterSettings(filterSettings).continuousCollection === true;
         }
+        // 自動停止後に複製Viewerから遅れて届いたOFFで停止理由を消さない。
+        if (!enabled && !state.enabled && state.reason) return state;
         state = {...state, initialized: true};
         await chrome.storage.session.set({[key]: state});
         if (!enabled) return stopCollection(id, state);
@@ -91,6 +93,9 @@ export function installCollection(queue: <T>(op: () => Promise<T>) => Promise<T>
       ) {
         return {enabled: false};
       }
+      if (message.type === "collection-source-left") {
+        return stopCollection(id, state, "source");
+      }
       if (!viewerRefs.length) return stopCollection(id, state);
       const payload = Array.isArray(message.payload) ? message.payload.filter((v: unknown) => typeof v === "string").slice(0, MAX_SESSION_IMAGES) : [];
       const merged = normalizeAndDedupeUrls([...images, ...payload]).slice(0, MAX_SESSION_IMAGES);
@@ -117,7 +122,32 @@ export function installCollection(queue: <T>(op: () => Promise<T>) => Promise<T>
     }).catch(console.error);
   };
   chrome.tabs.onRemoved.addListener(stopSource);
+  chrome.tabs.onReplaced.addListener((_added, removed) => stopSource(removed));
   chrome.tabs.onUpdated?.addListener((tabId, change) => {
-    if (change.status === "loading") stopSource(tabId);
+    if (change.status !== "loading" && change.status !== "complete") return;
+    void queue(async () => {
+      const all = await chrome.storage.session.get(null);
+      for (const [key, value] of Object.entries(all)) {
+        const state = value as CollectionState;
+        const id = collectionIdFromKey(key);
+        if (id === null || state.sourceTab !== tabId || state.reason === "source") continue;
+        // 履歴キャッシュ内の旧documentは応答が止まることがあるため、
+        // 現在のメインフレームに軽い確認処理を実行してdocumentIdを比較する。
+        // SPAのURL変更では同じID、再読み込み・実移動では別IDになる。
+        try {
+          if (!state.documentId) throw new Error("Source document unknown");
+          const frames = await chrome.scripting.executeScript({
+            target: {tabId, frameIds: [0]},
+            injectImmediately: true,
+            func: () => true,
+          });
+          if (frames[0]?.documentId !== state.documentId) {
+            throw new Error("Source document changed");
+          }
+        } catch {
+          await stopCollection(id, state, "source");
+        }
+      }
+    }).catch(console.error);
   });
 }

@@ -54,7 +54,14 @@ function extractImages(): void {
 }
 
 // One observer per source document. Tokens invalidate queued deliveries after OFF/restart.
-let collection: { id: string; token: string; seen: Set<string> } | null = null;
+let collection: {
+  id: string;
+  token: string;
+  seen: Set<string>;
+  scanning: boolean;
+  dirty: boolean;
+  nextScanAt: number;
+} | null = null;
 let observer: MutationObserver | null = null;
 let scanTimer: number | undefined;
 let pulseTimer: number | undefined;
@@ -66,23 +73,48 @@ function stopCollection(): void {
   document.removeEventListener("load", scheduleScan, true);
 }
 function scheduleScan(): void {
-  if (!collection || scanTimer !== undefined) return;
-  scanTimer = window.setTimeout(() => { scanTimer = undefined; void scan(); }, 300);
+  if (!collection) return;
+  collection.dirty = true;
+  if (collection.scanning || scanTimer !== undefined) return;
+  const delay = Math.max(300, collection.nextScanAt - performance.now());
+  scanTimer = window.setTimeout(() => {
+    scanTimer = undefined;
+    void scan();
+  }, delay);
 }
 async function scan(): Promise<void> {
   const current = collection;
-  if (!current) return;
-  const additions = collectImages().filter(url => !current.seen.has(url)).slice(0, 1500);
+  if (!current || current.scanning) return;
+  current.scanning = true;
+  current.dirty = false;
+  window.clearTimeout(pulseTimer);
+  const started = performance.now();
   try {
-    const response = await chrome.runtime.sendMessage({type: "collection-batch", sessionId: current.id,
-      token: current.token, payload: additions});
+    const additions = collectImages().filter(url => !current.seen.has(url)).slice(0, 1500);
+    // 全DOM走査は最低1秒空け、重いページでは走査時間の9倍以上休む。
+    // 既存要素のclass/style変更も拾いながら、連続走査を抑える。
+    const elapsed = performance.now() - started;
+    current.nextScanAt = performance.now() + Math.max(1000, elapsed * 9);
+    const response = await chrome.runtime.sendMessage({
+      type: "collection-batch", sessionId: current.id,
+      token: current.token, payload: additions,
+    });
     if (collection !== current) return;
-    if (!response?.enabled) { stopCollection(); return; }
+    if (!response?.enabled) {
+      stopCollection();
+      return;
+    }
     additions.forEach(url => current.seen.add(url));
-    // Bounded heartbeat lets the observer stop if the worker rejected or lost its session.
-    window.clearTimeout(pulseTimer);
-    pulseTimer = window.setTimeout(() => { void scan(); }, 10000);
-  } catch { if (collection === current) stopCollection(); }
+  } catch {
+    if (collection === current) stopCollection();
+  } finally {
+    if (collection === current) {
+      current.scanning = false;
+      if (current.dirty) scheduleScan();
+      // 停止・セッション消失の確認も兼ねる。変更がないときだけ10秒後に再確認。
+      else pulseTimer = window.setTimeout(scheduleScan, 10000);
+    }
+  }
 }
 chrome.runtime.onMessage.addListener((message, _sender, respond) => {
   if (message?.type === "collection-stop") {
@@ -90,7 +122,7 @@ chrome.runtime.onMessage.addListener((message, _sender, respond) => {
     respond({ok: true});
   } else if (message?.type === "collection-start") {
     stopCollection();
-    collection = {id: message.sessionId, token: message.token, seen: new Set(message.known ?? [])};
+    collection = {id: message.sessionId, token: message.token, seen: new Set(message.known ?? []), scanning: false, dirty: false, nextScanAt: 0};
     observer = new MutationObserver(scheduleScan);
     observer.observe(document.documentElement, {subtree: true, childList: true, attributes: true,
       attributeFilter: ["src", "srcset", "sizes", "class", "style"]});
@@ -99,7 +131,17 @@ chrome.runtime.onMessage.addListener((message, _sender, respond) => {
     respond({ok: true});
   }
 });
-window.addEventListener("pagehide", stopCollection);
+window.addEventListener("pagehide", () => {
+  const current = collection;
+  stopCollection();
+  if (!current) return;
+  // URLだけが変わるSPA遷移では発火しない。元documentを離れるときに停止を通知する。
+  try {
+    void chrome.runtime.sendMessage({
+      type: "collection-source-left", sessionId: current.id, token: current.token,
+    }).catch(() => { /* 終了中のdocumentでは送信できない場合もある。 */ });
+  } catch { /* 拡張の再読み込み等で実行コンテキストが失われた場合。 */ }
+});
 
 // background から呼び出せるように window に登録
 declare global {

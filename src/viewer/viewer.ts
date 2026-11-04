@@ -763,6 +763,10 @@ minHeightInput.addEventListener("keydown", (event: KeyboardEvent) => {
 
 // 初期表示と画像読み込みは locale 解決後に行う
 void init();
+// 履歴復元では初期化が再実行されない。残っている一覧を再読込し、参照を登録し直す。
+window.addEventListener("pageshow", event => {
+  if (event.persisted) window.location.reload();
+});
 
 localeSelect.addEventListener("change", () => {
   const value = localeSelect.value;
