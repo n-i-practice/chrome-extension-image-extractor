@@ -4,7 +4,7 @@
     "description": "Extension name shown in Chrome"
   },
   "appDescription": {
-    "message": "Open a viewer tab and extract image URLs from the active tab.",
+    "message": "View page images in a new tab. Filter by size, hide SVG and GIF images, and inspect images in a larger view or at original size.",
     "description": "Extension description"
   },
   "actionTitle": {
