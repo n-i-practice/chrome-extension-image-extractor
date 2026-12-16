@@ -175,7 +175,7 @@ viewer:
 }
 ```
 
-基本機能の権限はアイコン押下時の一時アクセス（`activeTab`）、画像抽出処理の注入（`scripting`）、画像一覧・参照情報・言語設定の保存（`storage`）に限定する。個別ダウンロードには、利用者の保存操作時に任意権限 `downloads` を求める。タブIDでの管理に `tabs` 権限は不要。全サイトへの `host_permissions` は要求しない。
+基本機能の権限はアイコン押下時の一時アクセス（`activeTab`）、画像抽出処理の注入（`scripting`）、画像一覧・参照情報・言語設定の保存（`storage`）に限定する。個別・一括ダウンロードには、利用者の保存操作時に任意権限 `downloads` を求める。タブIDでの管理に `tabs` 権限は不要。全サイトへの `host_permissions` は要求しない。
 
 抽出スクリプトは `scripting.executeScript` で注入するため、`web_accessible_resources` として外部ページへ公開しない。DOM監視はアイコンで選択した元ページに限定し、ON中だけ行う。追加権限は要求しない。
 
