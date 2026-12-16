@@ -1076,6 +1076,7 @@ nextBtn.addEventListener("click", (event: MouseEvent) => {
 
 // 拡大・原寸表示中のキーボード操作
 // - Escape: モーダルを閉じる
+// - Space: 表示中の画像を選択・解除
 // - 左右キー: 前後移動（入力欄フォーカス中・修飾キー付きは除外。Alt+← 等のブラウザ操作を妨げない）
 document.addEventListener("keydown", (event: KeyboardEvent) => {
   if (viewerState === ViewerState.GRID) {
@@ -1088,12 +1089,16 @@ document.addEventListener("keydown", (event: KeyboardEvent) => {
     return;
   }
 
-  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") {
+  const isSpace = event.key === " ";
+  if (!isSpace && event.key !== "ArrowLeft" && event.key !== "ArrowRight") {
     return;
   }
 
   // Alt/Ctrl/Meta 付きはブラウザや OS のショートカットに譲る
   if (event.altKey || event.ctrlKey || event.metaKey) {
+    return;
+  }
+  if (isSpace && (event.shiftKey || event.isComposing)) {
     return;
   }
 
@@ -1109,6 +1114,11 @@ document.addEventListener("keydown", (event: KeyboardEvent) => {
   }
 
   event.preventDefault();
+  if (isSpace) {
+    // 初期フォーカスの「閉じる」などを作動させず、長押しでも一度だけ切り替える。
+    if (!event.repeat && !modalSelect.disabled) modalSelect.click();
+    return;
+  }
   showAdjacentImage(event.key === "ArrowLeft" ? -1 : 1);
 });
 

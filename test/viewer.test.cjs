@@ -556,6 +556,56 @@ for (const modifier of ["altKey", "ctrlKey", "metaKey"]) {
   });
 }
 
+test("拡大・原寸大でSpaceを押すと表示中の画像だけを選択・解除し、位置を維持する", async t => {
+  const h = await createViewerHarness(t);
+  h.open();
+  const checkbox = h.el("modal-select");
+  assert.equal(h.key(" ").defaultPrevented, true);
+  assert.equal(h.key(" ", { repeat: true }).defaultPrevented, true);
+  assert.ok(checkbox.checked);
+  assert.equal(h.el("selection-count").textContent, "1 selected");
+
+  h.key("ArrowRight");
+  h.loadModal();
+  assert.equal(checkbox.checked, false);
+  h.imageClick();
+  h.drag(-70, -30);
+  const position = [h.img.style.left, h.img.style.top];
+  h.el("zoom-btn").focus();
+  h.key(" ");
+  assert.ok(checkbox.checked);
+  assert.ok(original(h));
+  assert.deepEqual([h.img.style.left, h.img.style.top], position);
+  assert.equal(h.el("selection-count").textContent, "2 selected");
+
+  h.key("ArrowLeft");
+  h.loadModal();
+  checkbox.focus();
+  h.key(" ");
+  assert.equal(checkbox.checked, false);
+  h.key("Escape");
+  assertClosed(h);
+  assert.deepEqual(h.cards.map(card => card.querySelector("input").checked), [false, true, false]);
+  assert.equal(h.el("selection-count").textContent, "1 selected");
+});
+
+test("読み込み待ち・失敗時や修飾キー付きのSpaceで画像を選択しない", async t => {
+  const h = await createViewerHarness(t);
+  h.open(0, { load: false });
+  assert.equal(h.key(" ").defaultPrevented, true);
+  assert.equal(h.el("modal-select").checked, false);
+  h.failModal();
+  h.key(" ");
+  assert.equal(h.el("modal-select").checked, false);
+  h.key("ArrowRight");
+  h.loadModal();
+  for (const option of ["altKey", "ctrlKey", "metaKey", "shiftKey", "isComposing"]) {
+    assert.equal(h.key(" ", { [option]: true }).defaultPrevented, false);
+    assert.equal(h.el("modal-select").checked, false);
+  }
+  assert.equal(h.el("selection-count").textContent, "0 selected");
+});
+
 test("Shift 付き矢印キーは移動し、無関係なキーは奪わない", async t => {
   const h = await createViewerHarness(t);
   h.open();
@@ -567,7 +617,7 @@ test("Shift 付き矢印キーは移動し、無関係なキーは奪わない",
 });
 
 for (const tag of ["input", "textarea", "select", "contenteditable"]) {
-  test(tag + " への矢印入力では画像を移動しない", async t => {
+  test(tag + " への矢印・Space入力を妨げない", async t => {
     const h = await createViewerHarness(t);
     h.open(1);
     // 背景の inert に依存せず、入力要素をモーダル内に置いてガード自体を確認する。
@@ -578,7 +628,7 @@ for (const tag of ["input", "textarea", "select", "contenteditable"]) {
       Object.defineProperty(target, "isContentEditable", { value: true });
     }
     h.el("modal").appendChild(target);
-    for (const key of ["ArrowLeft", "ArrowRight"]) {
+    for (const key of ["ArrowLeft", "ArrowRight", " "]) {
       assert.equal(h.key(key, {}, target).defaultPrevented, false);
       assert.equal(src(h), IMAGES[1].src);
     }
@@ -607,9 +657,9 @@ for (const mode of ["zoom", "original", "loading"]) {
   }
 }
 
-test("一覧表示中の矢印・Escape はブラウザー操作を妨げない", async t => {
+test("一覧表示中の矢印・Space・Escape はブラウザー操作を妨げない", async t => {
   const h = await createViewerHarness(t);
-  for (const key of ["ArrowLeft", "ArrowRight", "Escape"]) {
+  for (const key of ["ArrowLeft", "ArrowRight", " ", "Escape"]) {
     assert.equal(h.key(key).defaultPrevented, false);
     assert.ok(hidden(h.el("modal")));
     assert.equal(src(h), null);
