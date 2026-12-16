@@ -15,6 +15,7 @@ import {
   t,
 } from "../i18n";
 import { asFilterSettings } from "../shared/filter-settings";
+import { createImageZip, imageHostPatterns } from "./image-zip";
 import { MAX_SESSION_IMAGES } from "../shared/limits";
 import {
   collectionSessionKey,
@@ -150,11 +151,11 @@ function canDownloadImage(url: string): boolean {
   }
 }
 
-async function downloadImages(urls: string[], batch = false): Promise<void> {
+async function downloadImages(urls: string[], asZip = false): Promise<void> {
   if (downloadPending || !urls.length) return;
   const validUrls = urls.filter(canDownloadImage);
   if (!validUrls.length) {
-    showDownloadStatus(t("download.failed"));
+    showDownloadStatus(t(asZip ? "download.zipEmpty" : "download.failed"));
     return;
   }
   downloadPending = true;
@@ -163,35 +164,36 @@ async function downloadImages(urls: string[], batch = false): Promise<void> {
 
   try {
     // ユーザー操作中に呼ぶ。許可済みなら Chrome は確認を再表示しない。
-    const granted = await chrome.permissions.request({ permissions: ["downloads"] });
+    const request: chrome.permissions.Permissions = { permissions: ["downloads"] };
+    if (asZip) request.origins = imageHostPatterns(validUrls);
+    const granted = await chrome.permissions.request(request);
     if (!granted) {
-      showDownloadStatus(t(batch ? "download.batchDenied" : "download.denied"));
+      showDownloadStatus(t(asZip ? "download.zipDenied" : "download.denied"));
       return;
     }
 
-    // Chrome での開始を1件ずつ待つ。転送完了はChromeのダウンロード画面で確認する。
-    let failed = urls.length - validUrls.length;
-    for (const [index, url] of validUrls.entries()) {
-      if (batch) {
-        downloadStatus.textContent = t("download.batchStarting", {
-          current: index + 1, total: validUrls.length,
-        });
-      }
-      try {
-        await chrome.downloads.download({ url, conflictAction: "uniquify" });
-      } catch {
-        failed++;
-      }
+    if (!asZip) {
+      await chrome.downloads.download({ url: validUrls[0], conflictAction: "uniquify" });
+      return;
     }
-    if (batch) {
-      showDownloadStatus(failed
-        ? t("download.batchFailed", { total: urls.length, failed })
-        : t("download.batchStarted", { count: urls.length }));
-    } else if (failed) {
-      showDownloadStatus(t("download.failed"));
+
+    const { blob, count } = await createImageZip(validUrls, current => {
+      downloadStatus.textContent = t("download.zipProgress", { current, total: validUrls.length });
+    });
+    if (!count) {
+      showDownloadStatus(t("download.zipEmpty"));
+      return;
     }
+    const url = URL.createObjectURL(blob);
+    try {
+      await chrome.downloads.download({ url, filename: "Image Extractor.zip", conflictAction: "uniquify" });
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+    const failed = urls.length - count;
+    showDownloadStatus(t(failed ? "download.zipPartial" : "download.zipStarted", { count, failed }));
   } catch {
-    showDownloadStatus(t("download.failed"));
+    showDownloadStatus(t(asZip ? "download.zipFailed" : "download.failed"));
   } finally {
     downloadPending = false;
     updateSelectionControls();

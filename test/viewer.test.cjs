@@ -210,21 +210,41 @@ test("全選択は読み込み済みの表示画像に限り、非表示・失�
   assert.equal(h.el("selection-count").textContent, "3 selected");
 });
 
-test("一括保存は押した時点の選択を一覧順で1件ずつ開始し、権限確認中の連打を無視する", async t => {
-  const h = await createViewerHarness(t);
-  const calls = [];
-  let grant, started;
+function captureZip(h) {
+  // jsdom にないストリームと Blob の読み出しは Node の Web API で補う。
+  Object.assign(h.window, { Blob, Response, ReadableStream, TextEncoder, TextDecoder, AbortSignal, Uint8Array });
+  const blobs = [];
+  const downloads = [];
+  const revoked = [];
+  h.window.URL.createObjectURL = blob => {
+    blobs.push(blob);
+    return "blob:zip-" + blobs.length;
+  };
+  h.window.URL.revokeObjectURL = url => revoked.push(url);
+  h.window.chrome.downloads = { async download(options) { downloads.push({ ...options }); } };
+  return { blobs, downloads, revoked };
+}
+
+test("一括保存は選択中の配信先だけを要求し、押した時点の対象を一覧順のZIPにまとめる", async t => {
+  const images = [
+    { ...IMAGES[0], src: "https://cdn.test:8443/a/photo.png?size=1" },
+    { ...IMAGES[1], src: "https://other.test/skip.png" },
+    { ...IMAGES[2], src: "https://cdn.test/b/photo.png?size=2" },
+  ];
+  const h = await createViewerHarness(t, { images });
+  const { blobs, downloads, revoked } = captureZip(h);
+  const requests = [];
+  const fetched = [];
+  let grant;
   h.window.chrome.permissions = {
-    request({ permissions }) {
-      calls.push(permissions.join());
+    request({ permissions, origins }) {
+      requests.push([...permissions, ...origins]);
       return new Promise(resolve => { grant = resolve; });
     },
   };
-  h.window.chrome.downloads = {
-    download({ url, conflictAction }) {
-      calls.push([url, conflictAction]);
-      return new Promise(resolve => { started = resolve; });
-    },
+  h.window.fetch = async url => {
+    fetched.push(url);
+    return new Response("bytes-" + fetched.length, { headers: { "Content-Type": "image/png" } });
   };
   h.cards[2].querySelector("input").click();
   h.cards[0].querySelector("input").click();
@@ -233,32 +253,37 @@ test("一括保存は押した時点の選択を一覧順で1件ずつ開始し�
   save.click();
   h.el("select-all").click();
   assert.ok(save.disabled);
-  assert.deepEqual(calls, ["downloads"]);
+  assert.deepEqual(requests, [["downloads", "https://cdn.test/*"]]);
+  assert.deepEqual(fetched, []);
   grant(true);
-  await h.settle();
-  assert.deepEqual(calls, ["downloads", [IMAGES[0].src, "uniquify"]]);
-  assert.equal(h.el("download-status").textContent, "Starting download 1 of 2…");
-  started(1);
-  await h.settle();
-  assert.deepEqual(calls[2], [IMAGES[2].src, "uniquify"]);
-  assert.equal(h.el("download-status").textContent, "Starting download 2 of 2…");
-  started(2);
-  await h.settle();
-  assert.equal(calls.length, 3);
+  await t.waitFor(() => assert.equal(save.disabled, false));
+  assert.deepEqual(fetched, [images[0].src, images[2].src]);
+  assert.deepEqual(downloads, [{ url: "blob:zip-1", filename: "Image Extractor.zip", conflictAction: "uniquify" }]);
+  assert.deepEqual(revoked, ["blob:zip-1"]);
+  assert.equal(blobs[0].type, "application/zip");
+  const data = Buffer.from(await blobs[0].arrayBuffer());
+  assert.equal(data.readUInt32LE(0), 0x04034b50);
+  assert.ok(data.includes("0001_photo.pngbytes-1"));
+  assert.ok(data.includes("0002_photo.pngbytes-2"));
   assert.equal(save.disabled, false);
-  assert.equal(h.el("download-status").textContent, "Downloads started: 2.");
+  assert.match(h.el("download-status").textContent, /Images included: 2/);
 });
 
-test("一括保存の拒否後に再試行でき、途中の開始失敗を数えて次の画像へ進む", async t => {
-  const h = await createViewerHarness(t);
+test("ZIP保存は許可拒否後に再試行でき、取得失敗を除外し、安全な名前で残りを格納する", async t => {
+  const images = [
+    { ...IMAGES[0], src: "https://cdn.test/..%2F%E7%94%BB%E5%83%8F.exe?secret=123" },
+    IMAGES[1],
+    { ...IMAGES[2], src: "data:image/png;base64,YQ==" },
+  ];
+  const h = await createViewerHarness(t, { images });
+  const { blobs, downloads } = captureZip(h);
   let allow = false;
   const attempts = [];
   h.window.chrome.permissions = { async request() { return allow; } };
-  h.window.chrome.downloads = {
-    async download({ url }) {
-      attempts.push(url);
-      if (url === IMAGES[1].src) throw new Error("Download blocked");
-    },
+  h.window.fetch = async url => {
+    attempts.push(url);
+    if (url === images[1].src) throw new Error("offline");
+    return new Response("data", { headers: { "Content-Type": "image/png" } });
   };
   h.el("select-all").click();
   h.el("download-selected").click();
@@ -267,10 +292,44 @@ test("一括保存の拒否後に再試行でき、途中の開始失敗を数�
   assert.match(h.el("download-status").textContent, /Allow downloads/);
   allow = true;
   h.el("download-selected").click();
-  await h.settle();
-  assert.deepEqual(attempts, IMAGES.map(image => image.src));
-  assert.equal(h.el("download-status").textContent, "Could not start 1 of 3 downloads.");
+  await t.waitFor(() => assert.equal(h.el("download-selected").disabled, false));
+  assert.deepEqual(attempts, images.map(image => image.src));
+  assert.equal(downloads.length, 1);
+  const data = Buffer.from(await blobs[0].arrayBuffer());
+  assert.ok(data.includes("0001__画像.png"));
+  assert.ok(data.includes("0003_image.png"));
+  assert.ok(!data.includes("secret"));
+  assert.ok(!data.includes("0002_"));
+  assert.match(h.el("download-status").textContent, /Images included: 2. Could not retrieve: 1/);
   assert.equal(h.el("selection-count").textContent, "3 selected");
+});
+
+test("全件失敗時は空のZIPを保存せず、1枚でもZIP保存し、開始失敗時にURLを解放する", async t => {
+  const h = await createViewerHarness(t);
+  const { blobs, downloads, revoked } = captureZip(h);
+  h.window.chrome.permissions = { async request() { return true; } };
+  h.window.fetch = async url => {
+    if (url === IMAGES[0].src) return new Response("error", { status: 403 });
+    if (url === IMAGES[1].src) return new Response("login", { headers: { "Content-Type": "text/html" } });
+    return new Response(null);
+  };
+  h.el("select-all").click();
+  const save = h.el("download-selected");
+  save.click();
+  await t.waitFor(() => assert.equal(save.disabled, false));
+  assert.equal(downloads.length, 0);
+  assert.equal(blobs.length, 0);
+  assert.match(h.el("download-status").textContent, /Could not retrieve any images/);
+  h.el("clear-selection").click();
+  h.cards[0].querySelector("input").click();
+  h.window.fetch = async () => new Response("one", { headers: { "Content-Type": "image/webp" } });
+  h.window.chrome.downloads.download = async () => { throw new Error("blocked"); };
+  save.click();
+  await t.waitFor(() => assert.equal(save.disabled, false));
+  assert.equal(blobs.length, 1);
+  assert.deepEqual(revoked, ["blob:zip-1"]);
+  assert.match(h.el("download-status").textContent, /Could not create the ZIP/);
+  assert.equal(save.disabled, false);
 });
 
 test("キャッシュ済み画像は load を待たずに表示とズーム操作を有効にする", async t => {

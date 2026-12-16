@@ -22,6 +22,7 @@ Promise.all([
 ])
   .then(() => {
     fs.copyFileSync("manifest.json", "dist/manifest.json");
+    fs.copyFileSync("node_modules/client-zip/LICENSE.txt", "dist/client-zip-LICENSE.txt");
     // Chrome の拡張名 / 説明 / アクション用。viewer の辞書とは別系統。
     fs.cpSync("_locales", path.join("dist", "_locales"), { recursive: true });
     // 採用アイコンの各サイズのみ同梱し、元画像・未採用案は配布しない。
