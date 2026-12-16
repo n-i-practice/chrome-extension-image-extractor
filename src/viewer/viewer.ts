@@ -1098,7 +1098,7 @@ document.addEventListener("keydown", (event: KeyboardEvent) => {
   if (event.altKey || event.ctrlKey || event.metaKey) {
     return;
   }
-  if (isSpace && (event.shiftKey || event.isComposing)) {
+  if (isSpace && event.isComposing) {
     return;
   }
 
@@ -1115,8 +1115,8 @@ document.addEventListener("keydown", (event: KeyboardEvent) => {
 
   event.preventDefault();
   if (isSpace) {
-    // 初期フォーカスの「閉じる」などを作動させず、長押しでも一度だけ切り替える。
-    if (!event.repeat && !modalSelect.disabled) modalSelect.click();
+    // Shift+Spaceもボタンの標準操作を抑止し、Space単独の初回だけ選択を切り替える。
+    if (!event.shiftKey && !event.repeat && !modalSelect.disabled) modalSelect.click();
     return;
   }
   showAdjacentImage(event.key === "ArrowLeft" ? -1 : 1);

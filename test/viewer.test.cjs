@@ -589,6 +589,25 @@ test("拡大・原寸大でSpaceを押すと表示中の画像だけを選択・
   assert.equal(h.el("selection-count").textContent, "1 selected");
 });
 
+test("拡大・原寸大のShift+Spaceは選択を変えず、フォーカス先の標準操作も防ぐ", async t => {
+  const h = await createViewerHarness(t);
+  h.open(1);
+  for (const isOriginal of [false, true]) {
+    if (isOriginal) {
+      h.imageClick();
+      h.key(" ");
+    }
+    const selected = h.el("modal-select").checked;
+    for (const id of ["close-btn", "modal-select", "modal-download", "zoom-btn", "prev-btn", "next-btn"]) {
+      h.el(id).focus();
+      assert.equal(h.key(" ", { shiftKey: true }).defaultPrevented, true, id);
+      assert.equal(h.el("modal-select").checked, selected);
+      assert.equal(original(h), isOriginal);
+      assert.equal(src(h), IMAGES[1].src);
+    }
+  }
+});
+
 test("読み込み待ち・失敗時や修飾キー付きのSpaceで画像を選択しない", async t => {
   const h = await createViewerHarness(t);
   h.open(0, { load: false });
@@ -599,8 +618,9 @@ test("読み込み待ち・失敗時や修飾キー付きのSpaceで画像を選
   assert.equal(h.el("modal-select").checked, false);
   h.key("ArrowRight");
   h.loadModal();
-  for (const option of ["altKey", "ctrlKey", "metaKey", "shiftKey", "isComposing"]) {
+  for (const option of ["altKey", "ctrlKey", "metaKey", "isComposing"]) {
     assert.equal(h.key(" ", { [option]: true }).defaultPrevented, false);
+    assert.equal(h.key(" ", { [option]: true, shiftKey: true }).defaultPrevented, false);
     assert.equal(h.el("modal-select").checked, false);
   }
   assert.equal(h.el("selection-count").textContent, "0 selected");
@@ -632,6 +652,7 @@ for (const tag of ["input", "textarea", "select", "contenteditable"]) {
       assert.equal(h.key(key, {}, target).defaultPrevented, false);
       assert.equal(src(h), IMAGES[1].src);
     }
+    assert.equal(h.key(" ", { shiftKey: true }, target).defaultPrevented, false);
     assert.equal(h.key("Escape", {}, target).defaultPrevented, true);
     assertClosed(h);
   });
@@ -659,6 +680,7 @@ for (const mode of ["zoom", "original", "loading"]) {
 
 test("一覧表示中の矢印・Space・Escape はブラウザー操作を妨げない", async t => {
   const h = await createViewerHarness(t);
+  assert.equal(h.key(" ", { shiftKey: true }).defaultPrevented, false);
   for (const key of ["ArrowLeft", "ArrowRight", " ", "Escape"]) {
     assert.equal(h.key(key).defaultPrevented, false);
     assert.ok(hidden(h.el("modal")));
