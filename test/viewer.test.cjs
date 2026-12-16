@@ -306,6 +306,27 @@ test("連番を外すと同名の画像だけを区別し、言語変更と再�
   assert.ok(Buffer.from(await blobs[2].arrayBuffer()).includes("0001_photo.pngid-0"));
 });
 
+test("連番オフのZIPはギリシャ文字の大小と合成文字の表記違いを区別して格納する", async t => {
+  const names = ["ΟΣ-1", "οσ-1", "οσ-1 (1)", "Ος-1", "が", "か\u3099", "ß", "ẞ"];
+  const images = names.map((name, index) => ({
+    ...IMAGES[0], src: "https://cdn.test/" + encodeURIComponent(name) + ".png?id=" + index,
+  }));
+  const h = await createViewerHarness(t, { images });
+  const { blobs } = captureZip(h);
+  h.window.chrome.permissions = { async request() { return true; } };
+  h.window.fetch = async url => new Response("id-" + new URL(url).searchParams.get("id"), {
+    headers: { "Content-Type": "image/png" },
+  });
+  h.el("zip-numbering").click();
+  h.el("select-all").click();
+  const save = h.el("download-selected");
+  save.click();
+  await t.waitFor(() => assert.equal(save.disabled, false));
+  const data = Buffer.from(await blobs[0].arrayBuffer());
+  const expected = ["ΟΣ-1", "οσ-1 (1)", "οσ-1 (1) (1)", "Ος-1 (2)", "が", "か\u3099 (1)", "ß", "ẞ (1)"];
+  expected.forEach((stem, index) => assert.ok(data.includes(stem + ".pngid-" + index), stem));
+});
+
 test("ZIP保存は許可拒否後に再試行でき、取得失敗を除外し、安全な名前で残りを格納する", async t => {
   const images = [
     { ...IMAGES[0], src: "https://cdn.test/..%2F%E7%94%BB%E5%83%8F.exe?secret=123" },

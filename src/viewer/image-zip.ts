@@ -42,6 +42,11 @@ function imageFilename(url: string, type: string): string {
   return `${stem}.${extension}`;
 }
 
+function filenameKey(filename: string): string {
+  // 小文字だけでは語末の ς と σ が分かれる。比較用のキーだけを大文字に揃える。
+  return filename.normalize().toLowerCase().toUpperCase().normalize();
+}
+
 function uniqueFilename(filename: string, used: Set<string>): string {
   // 連番を外した場合も Windows で展開できるよう、予約名と大文字小文字の衝突を避ける。
   if (/^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³]) *\./i.test(filename)) {
@@ -49,11 +54,13 @@ function uniqueFilename(filename: string, used: Set<string>): string {
   }
   const dot = filename.lastIndexOf(".");
   let candidate = filename;
+  let key = filenameKey(candidate);
   let suffix = 1;
-  while (used.has(candidate.normalize().toLowerCase())) {
+  while (used.has(key)) {
     candidate = `${filename.slice(0, dot)} (${suffix++})${filename.slice(dot)}`;
+    key = filenameKey(candidate);
   }
-  used.add(candidate.normalize().toLowerCase());
+  used.add(key);
   return candidate;
 }
 
