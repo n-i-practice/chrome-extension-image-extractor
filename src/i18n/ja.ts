@@ -45,6 +45,7 @@ export const ja: Messages = {
   "selection.all": "全選択",
   "selection.clear": "選択解除",
   "selection.count": "{count}枚選択中",
+  "download.numberFiles": "連番を付ける",
   "download.selected": "一括ダウンロード（ZIP）",
   "download.zipDenied": "ZIP保存には、Chromeでダウンロードと対象の画像配信先へのアクセスを許可してください。",
   "download.zipProgress": "ZIPを作成中（{current}/{total}枚）",

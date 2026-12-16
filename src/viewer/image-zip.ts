@@ -21,7 +21,7 @@ const imageExtensions = new Map([
   ["image/tiff", "tif"], ["image/jxl", "jxl"], ["image/heic", "heic"],
 ]);
 
-function entryName(url: string, index: number, type: string): string {
+function imageFilename(url: string, type: string): string {
   const source = new URL(url);
   let filename = "";
   if (source.protocol === "http:" || source.protocol === "https:") {
@@ -32,17 +32,37 @@ function entryName(url: string, index: number, type: string): string {
       // 不正なパーセント表記はそのままファイル名として扱う。
     }
   }
-  // パス区切りや制御文字を除き、一覧順の連番で同名ファイルを区別する。
+  // パス区切りや制御文字を除き、ZIP直下に格納する。
   const base = filename.replace(/\.[a-z0-9]+$/i, "")
     .replace(/[\\/:*?"<>|\x00-\x1f\u202a-\u202e\u2066-\u2069]/g, "_")
     .replace(/^[. ]+|[. ]+$/g, "");
   const stem = Array.from(base).slice(0, 60).join("") || "image";
   const suffix = filename.match(/\.(jpe?g|png|webp|avif|gif|svg|bmp|apng|ico|tiff?|jxl|heic)$/i);
   const extension = imageExtensions.get(type) ?? suffix?.[1].toLowerCase() ?? "image";
-  return `${String(index + 1).padStart(4, "0")}_${stem}.${extension}`;
+  return `${stem}.${extension}`;
 }
 
-export async function createImageZip(urls: string[], onProgress: (current: number) => void) {
+function uniqueFilename(filename: string, used: Set<string>): string {
+  // 連番を外した場合も Windows で展開できるよう、予約名と大文字小文字の衝突を避ける。
+  if (/^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³]) *\./i.test(filename)) {
+    filename = "_" + filename;
+  }
+  const dot = filename.lastIndexOf(".");
+  let candidate = filename;
+  let suffix = 1;
+  while (used.has(candidate.normalize().toLowerCase())) {
+    candidate = `${filename.slice(0, dot)} (${suffix++})${filename.slice(dot)}`;
+  }
+  used.add(candidate.normalize().toLowerCase());
+  return candidate;
+}
+
+export async function createImageZip(
+  urls: string[],
+  numberFiles: boolean,
+  onProgress: (current: number) => void,
+) {
+  const usedNames = new Set<string>();
   let count = 0;
   async function* entries() {
     for (const [index, url] of urls.entries()) {
@@ -64,7 +84,11 @@ export async function createImageZip(urls: string[], onProgress: (current: numbe
       if (!image.size || (type && !type.startsWith("image/") && type !== "application/octet-stream")) {
         continue;
       }
-      yield { name: entryName(url, index, type), input: image };
+      const filename = imageFilename(url, type);
+      const name = numberFiles
+        ? `${String(index + 1).padStart(4, "0")}_${filename}`
+        : uniqueFilename(filename, usedNames);
+      yield { name, input: image };
       count++;
     }
   }

@@ -124,7 +124,13 @@
           <button id="select-all" type="button" data-i18n="selection.all" disabled>Select all</button>
           <button id="clear-selection" type="button" data-i18n="selection.clear" disabled>Deselect all</button>
         </div>
-        <span id="selection-count" role="status"></span>
+        <div class="zip-options">
+          <span id="selection-count" role="status"></span>
+          <label>
+            <input id="zip-numbering" type="checkbox" checked />
+            <span data-i18n="download.numberFiles">Number files</span>
+          </label>
+        </div>
         <button id="download-selected" type="button" disabled>
           <span data-i18n="download.selected">Download ZIP</span>
         </button>

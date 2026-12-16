@@ -45,6 +45,7 @@ export const en: Messages = {
   "selection.all": "Select all",
   "selection.clear": "Deselect all",
   "selection.count": "{count} selected",
+  "download.numberFiles": "Number files",
   "download.selected": "Download ZIP",
   "download.zipDenied": "Allow downloads and access to the selected image sites in Chrome to save a ZIP.",
   "download.zipProgress": "Creating ZIP ({current}/{total})…",

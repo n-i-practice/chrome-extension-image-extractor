@@ -44,6 +44,7 @@ export type MessageKey =
   | "selection.all"
   | "selection.clear"
   | "selection.count"
+  | "download.numberFiles"
   | "download.selected"
   | "download.zipDenied"
   | "download.zipProgress"

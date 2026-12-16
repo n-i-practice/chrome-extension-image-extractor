@@ -182,7 +182,7 @@ main {
   z-index: 1;
   flex-wrap: wrap;
   gap: 10px 16px;
-  padding: 14px 16px;
+  padding: 10px 16px;
   background: #f7f7f7;
   border-radius: 8px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
@@ -195,6 +195,26 @@ main {
 }
 
 .selection-bar button:enabled {
+  cursor: pointer;
+}
+
+.zip-options {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+}
+
+.zip-options label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+#zip-numbering {
+  margin: 0;
+  accent-color: #165bc7;
   cursor: pointer;
 }
 

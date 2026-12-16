@@ -49,6 +49,7 @@ const cardSelection = document.getElementById("card-selection") as HTMLTemplateE
 const selectAll = document.getElementById("select-all") as HTMLButtonElement;
 const clearSelection = document.getElementById("clear-selection") as HTMLButtonElement;
 const selectionCount = document.getElementById("selection-count") as HTMLElement;
+const zipNumbering = document.getElementById("zip-numbering") as HTMLInputElement;
 const downloadSelected = document.getElementById("download-selected") as HTMLButtonElement;
 const downloadIcon = document.getElementById("download-icon") as HTMLTemplateElement;
 const downloadStatus = document.getElementById("download-status") as HTMLElement;
@@ -127,7 +128,7 @@ downloadSelected.addEventListener("click", () => {
   const urls = getVisibleItems()
     .filter(card => selectedCards.has(card))
     .map(card => card.dataset.src!);
-  void downloadImages(urls, true);
+  void downloadImages(urls, { numberFiles: zipNumbering.checked });
 });
 
 function showDownloadStatus(message = ""): void {
@@ -151,11 +152,11 @@ function canDownloadImage(url: string): boolean {
   }
 }
 
-async function downloadImages(urls: string[], asZip = false): Promise<void> {
+async function downloadImages(urls: string[], zip?: { numberFiles: boolean }): Promise<void> {
   if (downloadPending || !urls.length) return;
   const validUrls = urls.filter(canDownloadImage);
   if (!validUrls.length) {
-    showDownloadStatus(t(asZip ? "download.zipEmpty" : "download.failed"));
+    showDownloadStatus(t(zip ? "download.zipEmpty" : "download.failed"));
     return;
   }
   downloadPending = true;
@@ -165,19 +166,19 @@ async function downloadImages(urls: string[], asZip = false): Promise<void> {
   try {
     // ユーザー操作中に呼ぶ。許可済みなら Chrome は確認を再表示しない。
     const request: chrome.permissions.Permissions = { permissions: ["downloads"] };
-    if (asZip) request.origins = imageHostPatterns(validUrls);
+    if (zip) request.origins = imageHostPatterns(validUrls);
     const granted = await chrome.permissions.request(request);
     if (!granted) {
-      showDownloadStatus(t(asZip ? "download.zipDenied" : "download.denied"));
+      showDownloadStatus(t(zip ? "download.zipDenied" : "download.denied"));
       return;
     }
 
-    if (!asZip) {
+    if (!zip) {
       await chrome.downloads.download({ url: validUrls[0], conflictAction: "uniquify" });
       return;
     }
 
-    const { blob, count } = await createImageZip(validUrls, current => {
+    const { blob, count } = await createImageZip(validUrls, zip.numberFiles, current => {
       downloadStatus.textContent = t("download.zipProgress", { current, total: validUrls.length });
     });
     if (!count) {
@@ -193,7 +194,7 @@ async function downloadImages(urls: string[], asZip = false): Promise<void> {
     const failed = urls.length - count;
     showDownloadStatus(t(failed ? "download.zipPartial" : "download.zipStarted", { count, failed }));
   } catch {
-    showDownloadStatus(t(asZip ? "download.zipFailed" : "download.failed"));
+    showDownloadStatus(t(zip ? "download.zipFailed" : "download.failed"));
   } finally {
     downloadPending = false;
     updateSelectionControls();

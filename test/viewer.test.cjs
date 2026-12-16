@@ -248,9 +248,11 @@ test("一括保存は選択中の配信先だけを要求し、押した時点�
   };
   h.cards[2].querySelector("input").click();
   h.cards[0].querySelector("input").click();
+  assert.ok(h.el("zip-numbering").checked);
   const save = h.el("download-selected");
   save.click();
   save.click();
+  h.el("zip-numbering").click(); // 許可待ち中の変更は次回の保存から反映する。
   h.el("select-all").click();
   assert.ok(save.disabled);
   assert.deepEqual(requests, [["downloads", "https://cdn.test/*"]]);
@@ -267,6 +269,41 @@ test("一括保存は選択中の配信先だけを要求し、押した時点�
   assert.ok(data.includes("0002_photo.pngbytes-2"));
   assert.equal(save.disabled, false);
   assert.match(h.el("download-status").textContent, /Images included: 2/);
+});
+
+test("連番を外すと同名の画像だけを区別し、言語変更と再保存でも設定を維持する", async t => {
+  const names = ["photo", "photo%20(1)", "photo", "PHOTO", "CON", "normal"];
+  const images = names.map((name, i) => ({
+    ...IMAGES[0], src: "https://cdn.test/" + name + ".png?id=" + i,
+  }));
+  const h = await createViewerHarness(t, { images });
+  const { blobs } = captureZip(h);
+  h.window.chrome.permissions = { async request() { return true; } };
+  h.window.fetch = async url => new Response("id-" + new URL(url).searchParams.get("id"), {
+    headers: { "Content-Type": "image/png" },
+  });
+  const numbering = h.el("zip-numbering");
+  assert.equal(numbering.labels[0].textContent.trim(), "Number files");
+  numbering.labels[0].click();
+  h.el("locale-select").value = "ja";
+  h.el("locale-select").dispatchEvent(new h.window.Event("change"));
+  await h.settle();
+  assert.equal(numbering.labels[0].textContent.trim(), "連番を付ける");
+  assert.equal(numbering.checked, false);
+  h.el("select-all").click();
+  const save = h.el("download-selected");
+  for (let i = 0; i < 2; i++) {
+    save.click();
+    await t.waitFor(() => assert.equal(save.disabled, false));
+    const data = Buffer.from(await blobs[i].arrayBuffer());
+    const expected = ["photo", "photo (1)", "photo (2)", "PHOTO (3)", "_CON", "normal"];
+    expected.forEach((stem, index) => assert.ok(data.includes(stem + ".pngid-" + index)));
+    assert.ok(!data.includes("0001_"));
+  }
+  numbering.click();
+  save.click();
+  await t.waitFor(() => assert.equal(save.disabled, false));
+  assert.ok(Buffer.from(await blobs[2].arrayBuffer()).includes("0001_photo.pngid-0"));
 });
 
 test("ZIP保存は許可拒否後に再試行でき、取得失敗を除外し、安全な名前で残りを格納する", async t => {
