@@ -1,6 +1,6 @@
-# Image Extractor ストア説明文（1.1.0審査申請済み）
+# Image Extractor ストア説明文（公開版1.1.0）
 
-1.1.0向けの日英の掲載文。設定保存と継続収集を含む。2026-11-05にDashboardへ反映して下書き保存し、保存後の本文と原本の一致を確認した。同日にChrome用言語辞書の短い概要文も以下の文面へ揃え、ZIPを再作成・再アップロードして表示を確認した。その後、ユーザーが同日に1.1.0の審査申請を完了したと報告している。審査結果・公開待ち。素材構成は [STORE_ASSETS.md](STORE_ASSETS.md) を参照。2026-10-24に日英の掲載情報を登録・最終確認し、同日にユーザーがバージョン1.0の審査申請を完了。2026-10-26に[ストア公開](https://chromewebstore.google.com/detail/image-extractor/imepdpgnjecdhoininglkmpdmkghindk)と公開版の動作確認を完了（ユーザー報告）。
+1.1.0向けの日英の掲載文。設定保存と継続収集を含む。2026-11-05にDashboardへ反映して下書き保存し、保存後の本文と原本の一致を確認した。同日にChrome用言語辞書の短い概要文も以下の文面へ揃え、ZIPを再作成・再アップロードして表示を確認した。その後、ユーザーが同日に1.1.0の審査申請を完了したと報告している。2026-12-16に公開ページで1.1.0を確認した。素材構成は [STORE_ASSETS.md](STORE_ASSETS.md) を参照。初回の1.0は2026-10-24に審査申請し、2026-10-26に[ストア公開](https://chromewebstore.google.com/detail/image-extractor/imepdpgnjecdhoininglkmpdmkghindk)と公開版の動作確認が完了した（ユーザー報告）。
 
 ## Developer Dashboardの開き方
 
