@@ -212,9 +212,9 @@ header {
   flex: 0 0 auto;
   height: 32px;
   box-sizing: border-box;
-  display: flex;
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) 32px;
   align-items: center;
-  justify-content: center;
   padding: 0 8px;
   font-size: 0.75rem;
   line-height: 1.2;
@@ -222,9 +222,62 @@ header {
   background: #fff;
   border-top: 1px solid #eee;
   white-space: nowrap;
+  user-select: none;
+}
+
+.item-meta-text {
+  grid-column: 2;
+  text-align: center;
   overflow: hidden;
   text-overflow: ellipsis;
-  user-select: none;
+}
+
+.item-download {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #333;
+  cursor: pointer;
+}
+
+.item-download:hover {
+  background: #eee;
+}
+
+.item-download svg {
+  width: 20px;
+  height: 20px;
+}
+
+.item-download:focus-visible,
+#modal-download:focus-visible {
+  outline: 2px solid #4b93ff;
+  outline-offset: -2px;
+}
+
+#download-status {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 40;
+  max-width: calc(100% - 140px);
+  margin: 0;
+  pointer-events: none;
+}
+
+#download-status:not(:empty) {
+  padding: 8px 12px;
+  border-radius: 4px;
+  background: #222;
+  color: #fff;
+  font-size: 0.875rem;
+  text-align: center;
 }
 
 #modal {
@@ -260,13 +313,18 @@ header {
   cursor: not-allowed;
 }
 
-/* ✕ボタン（右上） */
-#close-btn {
+/* ダウンロードと閉じるボタンは画像の移動に追従しない */
+.modal-top-actions {
   position: absolute;
   top: 20px;
   right: 20px;
   z-index: 30;
+  display: flex;
+  gap: 10px;
+}
 
+#close-btn,
+#modal-download {
   width: 5vh;
   height: 5vh;
   min-width: 40px;
@@ -286,9 +344,22 @@ header {
   cursor: pointer;
 }
 
-#close-btn svg {
+#close-btn svg,
+#modal-download svg {
   width: 100%;
   height: 100%;
+}
+
+#modal-download {
+  background: #000;
+  border: 2px solid #fff;
+  box-sizing: border-box;
+  color: #fff;
+}
+
+#modal-download:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 /* ズームボタン（右下） */

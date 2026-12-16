@@ -13,6 +13,7 @@ import {
   resolveLocale,
   setLocale,
   t,
+  type MessageKey,
 } from "../i18n";
 import { asFilterSettings } from "../shared/filter-settings";
 import { MAX_SESSION_IMAGES } from "../shared/limits";
@@ -42,6 +43,9 @@ const modal = document.getElementById("modal") as HTMLElement;
 const modalImg = document.getElementById("modal-img") as HTMLImageElement;
 const overlay = document.getElementById("overlay") as HTMLElement;
 const closeBtn = document.getElementById("close-btn") as HTMLElement;
+const modalDownload = document.getElementById("modal-download") as HTMLButtonElement;
+const downloadIcon = document.getElementById("download-icon") as HTMLTemplateElement;
+const downloadStatus = document.getElementById("download-status") as HTMLElement;
 const prevBtn = document.getElementById("prev-btn") as HTMLButtonElement;
 const nextBtn = document.getElementById("next-btn") as HTMLButtonElement;
 const zoomBtn = document.getElementById("zoom-btn") as HTMLElement;
@@ -62,7 +66,7 @@ const noticesEl = document.getElementById("notices") as HTMLElement;
  */
 function setBackgroundInert(enabled: boolean): void {
   for (const el of Array.from(document.body.children)) {
-    if (el === modal) {
+    if (el === modal || el === downloadStatus) {
       continue;
     }
     if (enabled) {
@@ -70,6 +74,51 @@ function setBackgroundInert(enabled: boolean): void {
     } else {
       el.removeAttribute("inert");
     }
+  }
+}
+
+modalDownload.appendChild(downloadIcon.content.cloneNode(true));
+
+let downloadPending = false;
+let downloadStatusTimer: number | undefined;
+
+function showDownloadStatus(message?: MessageKey): void {
+  window.clearTimeout(downloadStatusTimer);
+  downloadStatus.textContent = message ? t(message) : "";
+  if (message) {
+    downloadStatusTimer = window.setTimeout(() => {
+      downloadStatus.textContent = "";
+    }, 5000);
+  }
+}
+
+async function downloadImage(url: string): Promise<void> {
+  if (downloadPending) return;
+  downloadPending = true;
+  showDownloadStatus();
+
+  try {
+    // 対象は Viewer が表示する画像 URL。任意のスキームや実行可能な data URL は渡さない。
+    const protocol = new URL(url).protocol;
+    if (protocol !== "http:" && protocol !== "https:" && protocol !== "blob:" &&
+        !(protocol === "data:" && /^data:image\//i.test(url))) {
+      showDownloadStatus("download.failed");
+      return;
+    }
+
+    // ユーザー操作中に呼ぶ。許可済みなら Chrome は確認を再表示しない。
+    const granted = await chrome.permissions.request({ permissions: ["downloads"] });
+    if (!granted) {
+      showDownloadStatus("download.denied");
+      return;
+    }
+
+    // Chrome に保存場所・ファイル名の決定を任せ、画像は変換しない。
+    await chrome.downloads.download({ url, conflictAction: "uniquify" });
+  } catch {
+    showDownloadStatus("download.failed");
+  } finally {
+    downloadPending = false;
   }
 }
 
@@ -324,7 +373,23 @@ function createCard(record: ImageRecord): void {
 
   const meta = document.createElement("div");
   meta.className = "item-meta";
-  meta.textContent = formatCardMeta(0, 0, record.ext);
+  const metaText = document.createElement("span");
+  metaText.className = "item-meta-text";
+  metaText.textContent = formatCardMeta(0, 0, record.ext);
+
+  const download = document.createElement("button");
+  download.type = "button";
+  download.className = "item-download";
+  download.dataset.i18n = "download.image";
+  download.dataset.i18nAttr = "aria-label|title";
+  download.setAttribute("aria-label", t("download.image"));
+  download.title = t("download.image");
+  download.appendChild(downloadIcon.content.cloneNode(true));
+  download.addEventListener("click", (event) => {
+    event.stopPropagation();
+    if (record.isValid) void downloadImage(record.src);
+  });
+  meta.append(metaText, download);
 
   // naturalWidth / naturalHeight の取得（サイズフィルター・メタ行用）
   img.onload = () => {
@@ -334,7 +399,7 @@ function createCard(record: ImageRecord): void {
     div.dataset.loadState = "loaded";
     div.dataset.width = String(record.naturalWidth);
     div.dataset.height = String(record.naturalHeight);
-    meta.textContent = formatCardMeta(
+    metaText.textContent = formatCardMeta(
       record.naturalWidth,
       record.naturalHeight,
       record.ext,
@@ -400,12 +465,15 @@ function openModalAtIndex(index: number): void {
   resetToZoomLayout();
 
   // 前画像の残像を出さないよう、読み込み完了まで非表示にする
+  modalDownload.disabled = true;
   modalImg.style.visibility = "hidden";
   modalImg.onload = () => {
+    modalDownload.disabled = false;
     modalImg.style.visibility = "visible";
     updateZoomControlsForCurrentImage();
   };
   modalImg.onerror = () => {
+    modalDownload.disabled = true;
     // 失敗時も空のままにせず、破画像アイコン等を見せる
     modalImg.style.visibility = "visible";
   };
@@ -415,6 +483,7 @@ function openModalAtIndex(index: number): void {
 
   // キャッシュ済み画像は onload が発火しないことがある
   if (modalImg.complete && modalImg.naturalWidth > 0) {
+    modalDownload.disabled = false;
     modalImg.onload = null;
     modalImg.onerror = null;
     modalImg.style.visibility = "visible";
@@ -876,6 +945,10 @@ async function init(): Promise<void> {
 // ===============================
 overlay.addEventListener("click", enterGridState);
 closeBtn.addEventListener("click", enterGridState);
+modalDownload.addEventListener("click", () => {
+  const url = modalImg.getAttribute("src");
+  if (url && !modalDownload.disabled) void downloadImage(url);
+});
 
 // ===============================
 // 前後ナビ
@@ -1072,6 +1145,7 @@ modalImg.addEventListener("click", () => {
 function enterGridState(): void {
   viewerState = ViewerState.GRID;
   currentModalIndex = -1;
+  modalDownload.disabled = true;
   modalImg.onload = null; // 閉じた後に遅延 onload が走らないようにする
   modalImg.onerror = null;
   // 次回オープン時に前画像が一瞬映らないよう src を破棄する

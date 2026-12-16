@@ -388,7 +388,7 @@ test("拡張子のないURL・blob・dataをパスとして表示せず、形式
   });
   samples.forEach(({ src, ext }, index) => {
     assert.equal(h.cards[index].dataset.ext, ext, src);
-    assert.equal(h.cards[index].querySelector(".item-meta").textContent,
+    assert.equal(h.cards[index].querySelector(".item-meta-text").textContent,
       `800x600 · ${ext || "—"}`, src);
   });
   toggle(h, "svg", true);

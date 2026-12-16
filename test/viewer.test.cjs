@@ -27,7 +27,7 @@ test("カードのサムネ・メタ行から開き、背景を inert にして�
     assert.equal(src(h), IMAGES[index].src);
     assert.equal(h.document.activeElement, h.el("close-btn"));
     for (const el of h.document.body.children) {
-      assert.equal(el.hasAttribute("inert"), el !== h.el("modal"));
+      assert.equal(el.hasAttribute("inert"), el !== h.el("modal") && el !== h.el("download-status"));
     }
     assert.equal(h.img.style.visibility, "hidden");
     assert.ok(hidden(h.el("zoom-btn")));
@@ -37,6 +37,105 @@ test("カードのサムネ・メタ行から開き、背景を inert にして�
     h.el("close-btn").click();
     assertClosed(h);
   }
+});
+
+test("一覧のダウンロードは対象の画像だけを保存し、カードを開かない", async t => {
+  const h = await createViewerHarness(t);
+  const actions = [];
+  h.window.chrome.permissions = {
+    async request({ permissions }) {
+      actions.push(permissions.join());
+      return true;
+    },
+  };
+  h.window.chrome.downloads = {
+    async download({ url, conflictAction }) {
+      actions.push([url, conflictAction]);
+    },
+  };
+  const button = h.cards[1].querySelector(".item-download");
+  button.focus();
+  assert.equal(h.document.activeElement, button);
+  assert.equal(button.title, "Download this image");
+  assert.equal(button.getAttribute("aria-label"), button.title);
+  button.querySelector("path").dispatchEvent(new h.window.MouseEvent("click", { bubbles: true }));
+  await h.settle();
+  assert.deepEqual(actions, ["downloads", [IMAGES[1].src, "uniquify"]]);
+  assert.ok(hidden(h.el("modal")));
+  assert.equal(h.document.activeElement, button);
+
+  const locale = h.el("locale-select");
+  locale.value = "ja";
+  locale.dispatchEvent(new h.window.Event("change"));
+  await h.settle();
+  assert.equal(button.title, "この画像をダウンロード");
+  assert.equal(h.el("modal-download").getAttribute("aria-label"), button.title);
+});
+
+test("拡大・原寸のダウンロードは押した時点の画像を保存する", async t => {
+  const h = await createViewerHarness(t);
+  const downloaded = [];
+  let allowDownloads;
+  const permissionResult = new Promise(resolve => { allowDownloads = resolve; });
+  h.window.chrome.permissions = { request: () => permissionResult };
+  h.window.chrome.downloads = { async download({ url }) { downloaded.push(url); } };
+  const button = h.el("modal-download");
+
+  h.open(0, { load: false });
+  assert.equal(button.disabled, true);
+  button.click();
+  h.loadModal();
+  assert.equal(button.disabled, false);
+  button.click();
+  button.click(); // 確認中の連打
+  h.el("next-btn").click();
+  assert.equal(button.disabled, true);
+  allowDownloads(true);
+  await h.settle();
+  assert.deepEqual(downloaded, [IMAGES[0].src]);
+
+  h.loadModal();
+  h.imageClick();
+  h.drag(-40, -20);
+  const position = [h.img.style.left, h.img.style.top];
+  button.click();
+  await h.settle();
+  assert.deepEqual(downloaded, [IMAGES[0].src, IMAGES[1].src]);
+  assert.ok(original(h));
+  assert.deepEqual([h.img.style.left, h.img.style.top], position);
+});
+
+test("ダウンロードの権限拒否と開始失敗を表示し、再試行できる", async t => {
+  const h = await createViewerHarness(t);
+  let allow = false;
+  let fail = true;
+  let attempts = 0;
+  h.window.chrome.permissions = { async request() { return allow; } };
+  h.window.chrome.downloads = {
+    async download() {
+      attempts++;
+      if (fail) throw new Error("Download blocked");
+    },
+  };
+  h.open();
+  const button = h.el("modal-download");
+  const status = h.el("download-status");
+  button.click();
+  await h.settle();
+  assert.equal(attempts, 0);
+  assert.equal(status.textContent, "Allow downloads in Chrome to save this image.");
+  assert.equal(status.hasAttribute("inert"), false);
+
+  allow = true;
+  button.click();
+  await h.settle();
+  assert.equal(status.textContent, "Could not start the image download.");
+  fail = false;
+  button.click();
+  await h.settle();
+  assert.equal(attempts, 2);
+  assert.equal(status.textContent, "");
+  assert.equal(src(h), IMAGES[0].src);
 });
 
 test("キャッシュ済み画像は load を待たずに表示とズーム操作を有効にする", async t => {

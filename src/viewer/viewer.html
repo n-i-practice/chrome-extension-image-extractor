@@ -124,33 +124,51 @@
       <section class="grid" id="grid"></section>
     </main>
 
+    <template id="download-icon">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
+        stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+        aria-hidden="true" focusable="false">
+        <path d="M12 5v10m-4-4 4 4 4-4M6 16v3h12v-3" />
+      </svg>
+    </template>
+    <p id="download-status" role="status" aria-live="polite"></p>
+
     <div id="modal" class="hidden">
       <div id="overlay"></div>
       <img id="modal-img" />
 
-      <!-- ✕ボタン -->
-      <button
-        id="close-btn"
-        data-i18n="modal.close"
-        data-i18n-attr="aria-label"
-      >
-        <svg
-          id="close-icon"
-          xmlns="http://www.w3.org/2000/svg"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="#ffffff"
-          stroke-width="2"
-          stroke-linecap="square"
-          stroke-linejoin="arcs"
-        >
-          <!-- 背景＋白枠線 -->
-          <rect width="24" height="24" fill="black" stroke="#ffffff" />
+      <div class="modal-top-actions">
+        <button
+          id="modal-download"
+          type="button"
+          disabled
+          data-i18n="download.image"
+          data-i18n-attr="aria-label|title"
+        ></button>
 
-          <line x1="18" y1="6" x2="6" y2="18"></line>
-          <line x1="6" y1="6" x2="18" y2="18"></line>
-        </svg>
-      </button>
+        <!-- ✕ボタン -->
+        <button
+          id="close-btn"
+          data-i18n="modal.close"
+          data-i18n-attr="aria-label"
+        >
+          <svg
+            id="close-icon"
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="#ffffff"
+            stroke-width="2"
+            stroke-linecap="square"
+            stroke-linejoin="arcs"
+          >
+            <!-- 背景＋白枠線 -->
+            <rect width="24" height="24" fill="black" stroke="#ffffff" />
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
 
       <!-- 前の画像 -->
       <button
