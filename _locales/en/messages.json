@@ -4,7 +4,7 @@
     "description": "Extension name shown in Chrome"
   },
   "appDescription": {
-    "message": "View page images in a new tab. Filter by size, hide SVG and GIF images, and inspect images in a larger view or at original size.",
+    "message": "Browse images from a web page in a new tab. Filter by size, zoom in, and download one image or save a selection as a ZIP.",
     "description": "Extension description"
   },
   "actionTitle": {

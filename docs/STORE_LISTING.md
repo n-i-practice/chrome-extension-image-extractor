@@ -1,6 +1,8 @@
-# Image Extractor ストア説明文（公開版1.1.0）
+# Image Extractor ストア説明文（1.2.0提出用）
 
-1.1.0向けの日英の掲載文。設定保存と継続収集を含む。2026-11-05にDashboardへ反映して下書き保存し、保存後の本文と原本の一致を確認した。同日にChrome用言語辞書の短い概要文も以下の文面へ揃え、ZIPを再作成・再アップロードして表示を確認した。その後、ユーザーが同日に1.1.0の審査申請を完了したと報告している。2026-12-16に公開ページで1.1.0を確認した。素材構成は [STORE_ASSETS.md](STORE_ASSETS.md) を参照。初回の1.0は2026-10-24に審査申請し、2026-10-26に[ストア公開](https://chromewebstore.google.com/detail/image-extractor/imepdpgnjecdhoininglkmpdmkghindk)と公開版の動作確認が完了した（ユーザー報告）。
+2026-12-17に作成した日英の原稿。Developer Dashboardへの反映は未実施。公開中の1.1.0の履歴は[リリース記録](RELEASE_1.1.0.md)、画像の構成は[掲載素材](STORE_ASSETS.md)を参照。
+
+短い説明は `_locales/ja/messages.json` と `_locales/en/messages.json` の `appDescription` に収録。詳細説明は各言語の本文だけを転記する。[Chromeの掲載ガイド](https://developer.chrome.com/docs/webstore/best-listing)も参照。
 
 ## Developer Dashboardの開き方
 
@@ -24,106 +26,98 @@
 
 ### 短い説明
 
-Webページの画像を別タブに一覧表示。サイズで絞り込み、SVG・GIFを非表示にして、拡大・原寸表示で確認できます。
+Webページの画像を別タブに一覧表示。サイズで絞り込み、拡大・原寸表示で確認できます。1枚ずつ保存したり、選んだ画像をまとめてZIPで保存したりできます。
 
 ### 詳細説明
 
-Image Extractorは、開いているWebページの画像を別タブにまとめて表示するChrome拡張です。サムネイルで全体を見渡し、気になる画像を拡大して確認できます。
+Image Extractorは、開いているWebページの画像を別タブにまとめて表示します。サムネイルを見比べながら、必要な画像を1枚ずつ保存したり、選んだ画像を1つのZIPにまとめたりできます。
 
-主な機能
+画像を探す
 
-・ページ内の画像要素とCSS背景画像から画像URLを抽出
-・同一URLの重複を除いてサムネイルを一覧表示
-・画像の幅・高さと、URLから判定した拡張子を表示
-・最小幅・最小高さ、SVG・GIFの非表示で絞り込み
-・適用済みのフィルターと継続収集ON/OFFの設定保存
-・一覧画面のスイッチで、元ページのDOM変更による追加画像を継続収集
-・画面に合わせた拡大表示と、大きな画像の原寸表示
-・原寸表示中のドラッグ移動、左右キーでの画像切り替え
-・日本語・英語の表示切り替え
+1. ページを開き、拡張アイコンを押します。画像要素とCSS背景画像から同じURLの重複を除き、画像のサイズと拡張子を一覧に表示します。
+2. 最小幅・高さで絞り込みます。初期値はどちらも400pxです。小さい画像も見るには両方を0にして「適用」を押します。SVGとGIFはURLの拡張子を基準に非表示にできます。
+3. 画像をクリックして拡大します。画面より大きい画像はもう一度クリックすると原寸大になり、ドラッグで移動できます。左右キーで前後の画像へ移動し、Spaceで選択・解除、Escで一覧に戻ります。
 
-使い方
+画像を保存する
 
-1. 画像を確認したいWebページを開きます。
-2. 拡張アイコンを押すと、新しいタブに画像一覧が開きます。
-3. 必要に応じて絞り込み、画像をクリックして拡大表示します。
+・1枚だけ保存するには、一覧カード右下か拡大・原寸大表示の右上にあるダウンロードボタンを押します。
+・まとめて保存するには、各画像の左上にチェックを入れ、一覧の「一括ダウンロード（ZIP）」を押します。「全選択」は表示中の読み込み済み画像が対象です。フィルターで非表示になった画像は選択から外れます。
+・「連番を付ける」は初期状態でオンです。ZIP内のファイル名に一覧順で0001_、0002_と付けます。オフでも同名のファイルは区別されます。
 
-未保存時の最小サイズは幅・高さともに400pxです。小さい画像も表示する場合は、両方を0にして「適用」を押してください。大きな画像は拡大表示中に画像をクリックすると原寸表示に切り替えられます。左右キーで前後へ移動し、Escapeで一覧に戻れます。
+権限と通信
 
-対応範囲
+保存時にChromeの「ダウンロードの管理」権限を求めます。ZIP保存では、選択画像を再取得するため、対象の画像配信先へのアクセスも求めます。許可しなくても抽出と閲覧はできます。ZIPはブラウザー内で作成します。
 
-最初にアイコンを押した時点のページ内の画像を抽出します。「継続収集」をONにすると、元ページをスクロールするなどしてDOMに追加された画像も同じ一覧へ収集します。OFFで収集を止めても、取得済み画像は残ります。ページ本体が同じSPA内のURL変更では継続します。再読み込み・別ページへの移動・元ページの終了や1500件の上限到達で停止します。
+表示や保存時には配信先や転送先と通信し、Chromeの設定などに応じてCookieが送信される場合があります。配信元の制限により表示・保存できない画像もあります。ZIPには取得できた画像だけを入れ、失敗した枚数を表示します。全件失敗時はZIPを作りません。
 
-「設定を保存」は、適用済みの最小サイズ・SVG/GIF非表示・継続収集ON/OFFを次回以降に使う操作です。入力途中の未適用サイズは保存しません。未保存時の継続収集はOFFで、ONを保存すると次にアイコンから開いた一覧で自動開始します。保存値はブラウザー内で保持され、再起動後も残ります。
+継続収集と設定
 
-配信元の制限などにより表示できない画像があります。Chromeの内部ページなどでは抽出できません。SVG・GIFの絞り込みはURLの拡張子を基準にします。画像の一括ダウンロード機能はありません。
+「継続収集」をオンにすると、スクロールなどで元ページに追加された画像が同じ一覧に加わります。オフにしても取得済み画像は残ります。ページ本体が変わらないURL変更では継続し、再読み込み、別ページへの移動、元ページの終了、1,500件の上限到達などで停止します。
 
-canvasに描画された内容、Shadow DOM内部の画像、通信上だけに現れて画像要素やCSS背景画像から参照できない画像URLは、抽出対象外です。
+「設定を保存」で、適用済みの絞り込み条件、継続収集、連番の設定を次回以降も使えます。継続収集は初期状態でオフです。オンで保存すると、次にアイコンから開いた一覧でも収集が始まります。画面表示は日本語と英語に対応しています。
 
-データと利用料金
+対応範囲とプライバシー
 
-画像URLと一覧管理用の情報はブラウザー内のセッション用ストレージに一時保存し、最後のViewerタブを閉じるか別ページへ移動し、その一覧を表示するタブがなくなった際に削除処理を行います。削除の失敗や処理の中断などで残った一時データも、ブラウザーを終了して再起動すると消去されます。画像表示時は画像の配信元へ通信します。開発者のサーバーへ画像URLや利用状況を送信する機能はありません。
+Chromeの内部ページなどでは抽出できません。Canvasの描画内容、Shadow DOM内部の画像、通信にだけ現れる画像URLは対象外です。
 
-プライバシーポリシー：https://github.com/n-i-practice/chrome-extension-image-extractor/blob/main/docs/PRIVACY.md
+画像URLと一覧の管理情報はブラウザー内に一時保存し、その一覧の最後のタブを閉じるか別ページに移動すると削除処理を行います。保存した設定とダウンロードしたファイルは残ります。画像、画像URL、利用状況を開発者のサーバーへ送信しません。
 
-機能は無料で利用できます。任意のKo-fi支援ボタンがありますが、支援の有無による機能制限はありません。
+プライバシーポリシー
+https://github.com/n-i-practice/chrome-extension-image-extractor/blob/main/docs/PRIVACY.md
+
+全機能を無料で利用できます。Ko-fiでの支援は任意です。
 
 お問い合わせ・不具合報告
-
 https://github.com/n-i-practice/chrome-extension-image-extractor/issues
 
-投稿にはGitHubアカウントが必要です。投稿内容は公開されるため、個人情報・認証情報・非公開ページのURLや画像を含めないでください。
+投稿にはGitHubアカウントが必要です。投稿は公開されるため、個人情報、認証情報、非公開ページのURLや画像を含めないでください。
 
 ## English
 
 ### Short description
 
-View page images in a new tab. Filter by size, hide SVG and GIF images, and inspect images in a larger view or at original size.
+Browse images from a web page in a new tab. Filter by size, zoom in, and download one image or save a selection as a ZIP.
 
 ### Detailed description
 
-Image Extractor is a Chrome extension that brings images from the page you are viewing into a separate viewer tab. Browse thumbnails, filter the list, and open an image for a closer look.
+Image Extractor opens the images from your current web page in a new tab. Compare thumbnails, save a single image, or select several images and download them together as one ZIP file.
 
-Features
+Find images
 
-• Extract image URLs from image elements and CSS background images
-• Browse thumbnails with duplicate URLs removed
-• See image dimensions and file extensions identified from URLs
-• Filter by minimum width and height, or hide SVG and GIF images
-• Save applied filters and the Continuous collection on/off preference
-• Use the viewer switch to collect additional images exposed by DOM changes in the source page
-• Fit images to the screen or view large images at their original size
-• Drag to pan in original-size view and use the arrow keys to move between images
-• Switch between English and Japanese
+1. Open a page and click the extension icon. The viewer lists images from image elements and CSS backgrounds, removes duplicate URLs, and shows dimensions and file extensions.
+2. Filter by minimum width and height. Both default to 400 pixels. To see smaller images, set both to 0 and click Apply. You can also hide SVG and GIF images based on the file extension in the URL.
+3. Click an image for a closer look. If it is larger than the screen, click again to view it at its original size and drag to pan. Use the left and right arrow keys to browse, Space to select or deselect, and Esc to return to the list.
 
-How to use
+Save images
 
-1. Open the web page whose images you want to inspect.
-2. Click the extension icon to open the image list in a new tab.
-3. Adjust the filters as needed, then click an image to open the larger view.
+• To save one image, click the download button at the bottom right of its card or at the top right of the enlarged or original-size view.
+• To save several images, check the box at the top left of each image, then click Download ZIP in the list. Select all includes visible images that have finished loading. Applying a filter deselects images it hides.
+• Number files is on by default. It adds prefixes such as 0001_ and 0002_ in list order. When it is off, files with the same name still get distinct names.
 
-Without saved settings, the minimum width and height are both 400 pixels. To include smaller images, set both values to 0 and click Apply. For large images, click the image in the larger view to switch to its original size. Use the left and right arrow keys to move between images, and press Escape to return to the list.
+Permissions and connections
 
-Scope and limitations
+Chrome asks for permission to manage downloads when you save a file. ZIP downloads also request access to the hosts of the selected images so the extension can fetch them again. You can still browse images if you decline. The ZIP is created in your browser.
 
-The initial extraction uses images present when you click the icon. Turn on Continuous collection to add images exposed in the source page DOM later, such as while scrolling, to the same list. Turning it off keeps images already collected. Collection continues through SPA URL changes that keep the same underlying document. It stops when the source page reloads, navigates to a different document, or closes, or when the list reaches its 1,500-image limit.
+Viewing and saving images can send requests to image hosts and redirect destinations. Chrome may include cookies depending on your settings and the site's rules. Some sites restrict viewing or saving. If some images cannot be retrieved, the ZIP includes the others and the viewer shows how many failed. If all fail, no ZIP is created.
 
-Save settings preserves applied minimum sizes, Hide SVG/GIF, and Continuous collection on/off for future lists. Unapplied size edits are not saved. Continuous collection is off without saved settings; saving it as on automatically starts collection in new lists opened through the icon. Preferences stay in the browser, including after restarts.
+Continuous collection and settings
 
-Some images may not display because of restrictions imposed by their host. Extraction is unavailable on Chrome internal pages and other restricted pages. SVG and GIF filters use the file extension in the URL. Bulk image downloading is not included.
+Turn on Continuous collection to add images that appear on the source page as you scroll. Turning it off keeps the images already listed. Collection continues if the URL changes within the same document. It stops when the source page reloads, opens a different document, or closes, or when the list reaches 1,500 images.
 
-Canvas drawings, images inside Shadow DOM, and image URLs that appear only in network traffic without being exposed through image elements or CSS background images are outside the scope of extraction.
+Click Save settings to reuse applied filters, Continuous collection, and Number files in future lists. Continuous collection is off by default. If you save it as on, it starts again when you open a new list from the extension icon. The viewer supports English and Japanese.
 
-Data and pricing
+Scope and privacy
 
-Image URLs and list management data are stored temporarily in the browser's session storage for the extension. The extension performs deletion when the last viewer tab for that list closes or navigates away. If temporary data remains because deletion fails, processing is interrupted, or a similar issue occurs, it is cleared when the browser exits and restarts. Displaying images sends requests to their image hosts. The extension has no feature that sends image URLs or usage analytics to the developer's server.
+Extraction is unavailable on restricted pages such as Chrome internal pages. The extension skips canvas drawings, images inside Shadow DOM, and image URLs that appear only in network traffic.
 
-Privacy policy: https://github.com/n-i-practice/chrome-extension-image-extractor/blob/main/docs/PRIVACY.en.md
+Image URLs and list information are stored temporarily in your browser. The extension starts clearing them when you close the last tab for that list or navigate away from it. Saved settings and downloaded files remain. The extension does not send images, image URLs, or usage data to the developer's server.
 
-All features are free to use. An optional Ko-fi support button is available, with no feature restrictions based on whether you contribute.
+Privacy policy
+https://github.com/n-i-practice/chrome-extension-image-extractor/blob/main/docs/PRIVACY.en.md
+
+All features are free. Support through Ko-fi is optional.
 
 Support and bug reports
-
 https://github.com/n-i-practice/chrome-extension-image-extractor/issues
 
-A GitHub account is required to post. Issues are public, so please do not include personal information, credentials, or private page URLs or images.
+Posting requires a GitHub account. Issues are public. Please leave out personal information, credentials, private URLs, and private images.

@@ -4,7 +4,7 @@
     "description": "Chrome に表示される拡張機能名"
   },
   "appDescription": {
-    "message": "Webページの画像を別タブに一覧表示。サイズで絞り込み、SVG・GIFを非表示にして、拡大・原寸表示で確認できます。",
+    "message": "Webページの画像を別タブに一覧表示。サイズで絞り込み、拡大・原寸表示で確認できます。1枚ずつ保存したり、選んだ画像をまとめてZIPで保存したりできます。",
     "description": "拡張機能の説明"
   },
   "actionTitle": {
