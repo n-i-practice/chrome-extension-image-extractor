@@ -614,7 +614,9 @@ main {
   top: 16px;
   right: 16px;
 }
-#save-filters { padding: 6px 12px; cursor: pointer; }
+#save-filters { padding: 6px 12px; }
+#save-filters:enabled { cursor: pointer; }
+#save-filters:disabled { cursor: not-allowed; }
 #save-filter-status {
   position: absolute;
   top: 54px;

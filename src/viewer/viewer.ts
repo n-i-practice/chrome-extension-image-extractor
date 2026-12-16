@@ -247,6 +247,11 @@ const saveFilterStatus = document.getElementById("save-filter-status") as HTMLEl
 let settingsNotice: "filter.saved" | "filter.saveFailed" | "filter.loadFailed" | null = null;
 let settingsNoticeTimer: number | undefined;
 let savedContinuousCollection = false;
+let settingsBusy = true;
+
+function updateSaveButton(): void {
+  saveFiltersButton.disabled = settingsBusy || collectionBusy;
+}
 
 function renderSettingsNotice(): void {
   saveFilterStatus.textContent = settingsNotice ? t(settingsNotice) : "";
@@ -268,11 +273,13 @@ async function restoreFilters(): Promise<void> {
       filterSvgCheckbox.checked = v.hideSvg; filterGifCheckbox.checked = v.hideGif;
     }
   } catch { settingsNotice = "filter.loadFailed"; }
-  saveFiltersButton.disabled = false;
+  settingsBusy = false;
+  updateSaveButton();
 }
 saveFiltersButton.addEventListener("click", async () => {
-  if (collectionBusy) return;
-  saveFiltersButton.disabled = true;
+  if (saveFiltersButton.disabled) return;
+  settingsBusy = true;
+  updateSaveButton();
   window.clearTimeout(settingsNoticeTimer);
   settingsNoticeTimer = undefined;
   settingsNotice = null;
@@ -298,7 +305,8 @@ saveFiltersButton.addEventListener("click", async () => {
     settingsNotice = "filter.saved";
   } catch { settingsNotice = "filter.saveFailed"; }
   finally {
-    saveFiltersButton.disabled = false;
+    settingsBusy = false;
+    updateSaveButton();
     renderSettingsNotice();
     if (settingsNotice === "filter.saved") {
       settingsNoticeTimer = window.setTimeout(() => {
@@ -334,6 +342,7 @@ let collectionBusy = false;
 let liveId: string | null = null;
 const knownImages = new Set<string>();
 function renderCollection(): void {
+  updateSaveButton();
   collectionToggle.checked = collectionState?.enabled ?? false;
   collectionToggle.disabled = collectionBusy || !collectionState || collectionState.reason === "source" || collectionState.reason === "limit";
   const reason = collectionState?.reason;
@@ -1035,8 +1044,9 @@ async function init(): Promise<void> {
     try {
       await chrome.runtime.sendMessage({type: "collection-init", sessionId});
     } catch { /* Session state below remains authoritative if initialization failed. */ }
-    finally { collectionBusy = false; }
     await syncCollection();
+    collectionBusy = false;
+    renderCollection();
   }
   // 読み込み完了前の「読み込み中」件数をすぐ出す
   applyFilters();

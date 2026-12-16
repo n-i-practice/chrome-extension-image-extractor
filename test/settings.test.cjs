@@ -77,6 +77,57 @@ test('保存通知は3秒で消え、再保存でタイマーを更新する', a
  assert.equal(h.el('save-filter-status').textContent,'');
 });
 
+for (const failed of [false, true]) {
+ test('継続収集の切り替え中は設定保存を無効にし、' + (failed ? '失敗後' : '成功後') + 'に再開する', async t => {
+  const h = await createViewerHarness(t, {
+   images: [],
+   collectionState: { enabled: false, reason: 'off' },
+   savedFilters: { zipNumbering: true, continuousCollection: false },
+  });
+  const pending = Promise.withResolvers();
+  h.window.chrome.runtime.sendMessage = () => pending.promise;
+  const save = h.el('save-filters');
+  const storage = h.window.chrome.storage.local;
+  h.el('zip-numbering').click();
+  h.el('collection-toggle').click();
+  assert.equal(save.disabled, true);
+  await h.collectionUpdate([]);
+  assert.equal(save.disabled, true);
+  save.click();
+  assert.equal((await storage.get()).filterSettings.zipNumbering, true);
+  if (failed) pending.reject(new Error('source unavailable'));
+  else pending.resolve({ enabled: true });
+  await h.settle();
+  assert.equal(save.disabled, false);
+  save.click();
+  await h.settle();
+  const { filterSettings } = await storage.get();
+  assert.equal(filterSettings.zipNumbering, false);
+  assert.equal(filterSettings.continuousCollection, !failed);
+ });
+}
+
+for (const first of ['save', 'toggle']) {
+ test('設定保存と継続収集の切り替えが重なると両方の完了まで保存できない: ' + first, async t => {
+  const h = await createViewerHarness(t, { images: [], collectionState: { enabled: true } });
+  const save = h.el('save-filters');
+  const saving = Promise.withResolvers();
+  const toggling = Promise.withResolvers();
+  h.window.chrome.storage.local.set = () => saving.promise;
+  h.window.chrome.runtime.sendMessage = () => toggling.promise;
+  save.click();
+  h.el('collection-toggle').click();
+  if (first === 'save') saving.resolve();
+  else toggling.resolve({ enabled: false, reason: 'off' });
+  await h.settle();
+  assert.equal(save.disabled, true);
+  if (first === 'save') toggling.resolve({ enabled: false, reason: 'off' });
+  else saving.resolve();
+  await h.settle();
+  assert.equal(save.disabled, false);
+ });
+}
+
 for(const enabled of [true,false]) test('継続収集の現在のON/OFFを明示保存する: '+enabled,async t=>{
  const h=await createViewerHarness(t,{images:[],collectionState:{enabled, reason: enabled ? undefined : "off"}});
  h.el('save-filters').click(); await tick();
