@@ -2,15 +2,15 @@
 
 Created: October 16, 2026
 
-Updated: November 5, 2026
+Updated: December 17, 2026
 
 [日本語](PRIVACY.md)
 
-Image Extractor (the “Extension”) is a Chrome extension that extracts images from web pages and displays them in a list and an enlarged view.
+Image Extractor (the “Extension”) lets you browse images from a web page and save the ones you choose. Individual downloads, ZIP downloads, and the file numbering option are available starting with version 1.2.0.
 
 ## Information handled and its purposes
 
-The Extension obtains image URLs from the page on which you click the extension icon and uses them to extract, display, and filter images. It uses the source page URL to resolve relative image URLs into absolute URLs. The image list stores the resulting image URLs. The Extension has no feature that separately saves source page URLs as browsing history.
+The Extension obtains image URLs from the page on which you click the extension icon and uses them to display and filter images and save the images you choose. It uses the source page URL to resolve relative image URLs into absolute URLs. The image list stores the resulting image URLs. The Extension has no feature that separately saves source page URLs as browsing history.
 
 Turning on Continuous collection in the viewer monitors element additions, attribute changes, and similar changes in the source page on which you clicked the icon. The Extension rechecks image URLs and adds them to the same list. Turning it off stops monitoring and additions. It is off by default. If you save it as on with Save settings, collection also starts in new lists opened by your next icon clicks. Collection continues through SPA URL changes that keep the same underlying document. It stops when the source page reloads, navigates to a different document, or closes, the last viewer tab for the list closes or navigates away, the list reaches its 1,500-image limit, or another stopping condition occurs.
 
@@ -22,21 +22,36 @@ The Extension does not automatically collect images from pages you have not acti
 
 Image URLs and list management information are stored temporarily in the browser's session storage for the Extension. The Extension performs deletion when the last viewer tab displaying the list closes or navigates away. If temporary data remains because deletion fails, processing is interrupted, or a similar issue occurs, it is cleared when the browser exits and restarts.
 
-Image dimensions and display state are also used temporarily. Your display language and the minimum width, minimum height, Hide SVG, Hide GIF, and Continuous collection on/off preferences saved with Save settings are kept in the browser's local extension storage (`chrome.storage.local`) for future use, including after browser restarts. Saved list settings contain no image URLs or source page URLs. You can change and save these settings again in the viewer. Automatic stops do not overwrite the saved on/off preference. Uninstalling the Extension removes its stored data.
+Image dimensions, the current view, and image selections are temporary. Save settings does not keep a list of selected images.
 
-Chrome manages any cache and browsing history it saves separately from the Extension's temporary data. The Extension does not perform any operation to delete them when you close the viewer. What Chrome records when loading images or using the viewer depends on Chrome's behavior and settings. The Extension does not persistently save image files to its own storage location.
+The Extension remembers your language choice. When you click Save settings, it also remembers the applied minimum width and height, whether to hide SVG and GIF images, and the Continuous collection and Number files options. These preferences are stored in the browser’s local extension storage (`chrome.storage.local`) across restarts. They contain no image or source page URLs. You can change and save them again. If collection stops automatically, the saved preference stays the same. Uninstalling the Extension removes its stored data.
 
-## Network requests when displaying images
+Chrome manages its cache, browsing history, and download history separately from the Extension’s temporary data. The Extension does not search or delete these histories. Downloaded images and ZIP files remain on your device after you close the viewer or uninstall the Extension. You can delete them from the folder where you saved them.
 
-Displaying externally hosted images sends requests to their hosts. These hosts may be on domains different from the source page. Image URLs, IP addresses, and other network request information are sent to the image hosts.
+## Downloads and optional permissions
 
-Because the browser retrieves images, it may automatically send cookies for the destination according to the browser's behavior and settings and the destination's conditions. The Extension has no feature that reads and collects cookies.
+The Extension requests a download only when you click a download button. You can extract and view images without granting either of these optional permissions.
+
+- **Individual and ZIP downloads** use Chrome’s permission to manage downloads (`downloads`) to start saving a file. For an individual image, the Extension passes the image URL to Chrome.
+- **ZIP downloads** also request access to the HTTP and HTTPS hosts of the selected images so the Extension can fetch those images again. Chrome may describe this as permission to read and change data. This permission covers all paths on the same host using the same scheme. The Extension uses it to retrieve the selected images. It does not edit pages on those sites.
+
+If you deny a request, that download does not proceed. You can try again later. Grants remain available for future downloads after you close the viewer. You can manage site access in Chrome’s extension settings.
+
+The Extension creates the ZIP in your browser. It uses image URLs and formats to generate file names and can number them in list order. The archive contains only images successfully retrieved. If all requests fail, no ZIP is saved. Images are never uploaded to an external service to create the ZIP.
+
+## Network requests when viewing or downloading images
+
+Viewing or saving externally hosted images sends requests to their hosts. These may differ from the site you are viewing. Redirects can send requests to other sites, even if the Extension has no access permission for the destination.
+
+The destination receives the requested image URL, your IP address, and other request details. Images and URLs can contain personal information or temporary access tokens. HTTP connections are unencrypted.
+
+When fetching images for a ZIP, the Extension asks Chrome to include cookies for the destination where permitted. For viewing and both types of download, whether cookies are sent depends on Chrome’s settings and the destination’s cookie rules. The Extension does not directly read or record cookie values.
 
 ## Transmission to the developer and use of information
 
-The Extension has no feature that sends the information it obtains to the developer's server, and includes no usage analytics or advertising system. Information is used to extract and view images and to manage the necessary settings and image lists. It is not sold or used for personalized advertising, credit assessment, or lending decisions.
+The Extension has no feature that sends the information it obtains to the developer's server, and includes no usage analytics or advertising system. Information is used to extract, view, and save images and to manage the necessary settings and image lists. It is not sold or used for personalized advertising, credit assessment, or lending decisions.
 
-The handling of user data complies with the [Chrome Web Store User Data Policy](https://developer.chrome.com/docs/webstore/program-policies/policies#protecting-user-privacy), including its Limited Use requirements.
+We commit to following the [Chrome Web Store User Data Policy](https://developer.chrome.com/docs/webstore/program-policies/policies#protecting-user-privacy), including its Limited Use requirements, when handling user data.
 
 ## Optional support through Ko-fi
 
