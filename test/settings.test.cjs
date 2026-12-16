@@ -29,7 +29,33 @@ test('新しい一覧で保存済み設定を復元してフィルターに反�
  const h = await createViewerHarness(t, {savedFilters: {minWidth: 1700,minHeight: 0,hideSvg:true,hideGif:true}});
  assert.equal(h.el('min-width').value,'1700');
  assert.equal(h.el('filter-svg').checked,true);
+ assert.equal(h.el('zip-numbering').checked, true);
  assert.equal(h.cards.filter(c => c.style.display !== 'none').length,1);
+});
+
+test('連番は設定を保存した時点のオン・オフを次の一覧で復元する', async t => {
+ const first = await createViewerHarness(t, { savedFilters: { zipNumbering: 'false' } });
+ const numbering = first.el('zip-numbering');
+ assert.equal(numbering.checked, true);
+ numbering.click();
+ first.el('save-filters').click();
+ numbering.click(); // 保存中に変更しても、保存ボタンを押した時点の値を記録する。
+ await tick();
+ const saved = await first.window.chrome.storage.local.get('filterSettings');
+ assert.equal(saved.filterSettings.zipNumbering, false);
+
+ const second = await createViewerHarness(t, { savedFilters: saved.filterSettings });
+ assert.equal(second.el('zip-numbering').checked, false);
+ second.el('zip-numbering').click();
+ await tick();
+ const beforeSave = await second.window.chrome.storage.local.get('filterSettings');
+ assert.equal(beforeSave.filterSettings.zipNumbering, false);
+ second.el('save-filters').click();
+ await tick();
+ const updated = await second.window.chrome.storage.local.get('filterSettings');
+ assert.equal(updated.filterSettings.zipNumbering, true);
+ const third = await createViewerHarness(t, { savedFilters: updated.filterSettings });
+ assert.equal(third.el('zip-numbering').checked, true);
 });
 test('不正な保存値は初期値に戻す', async t => {
  const h = await createViewerHarness(t, {savedFilters: {minWidth:-1,minHeight:0,hideSvg:true,hideGif:true}});

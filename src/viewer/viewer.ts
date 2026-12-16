@@ -259,6 +259,7 @@ async function restoreFilters(): Promise<void> {
     const { filterSettings } = await chrome.storage.local.get("filterSettings");
     const v = asFilterSettings(filterSettings);
     savedContinuousCollection = v?.continuousCollection === true;
+    if (typeof v.zipNumbering === "boolean") zipNumbering.checked = v.zipNumbering;
     if (typeof v.minWidth === "number" && Number.isSafeInteger(v.minWidth) && v.minWidth >= 0 &&
         typeof v.minHeight === "number" && Number.isSafeInteger(v.minHeight) && v.minHeight >= 0 &&
         typeof v.hideSvg === "boolean" && typeof v.hideGif === "boolean") {
@@ -277,6 +278,13 @@ saveFiltersButton.addEventListener("click", async () => {
   settingsNotice = null;
   saveFilterStatus.textContent = "";
   try {
+    const settings = {
+      minWidth: committedMinWidth,
+      minHeight: committedMinHeight,
+      hideSvg: filterSvgCheckbox.checked,
+      hideGif: filterGifCheckbox.checked,
+      zipNumbering: zipNumbering.checked,
+    };
     // ONまたは明示的なOFFだけを保存し、初期化未完了・自動停止は除外する。
     const canSaveCollection = collectionState?.enabled === true || collectionState?.reason === "off";
     let continuousCollection = collectionState?.enabled ?? savedContinuousCollection;
@@ -285,11 +293,7 @@ saveFiltersButton.addEventListener("click", async () => {
       const {filterSettings} = await chrome.storage.local.get("filterSettings");
       continuousCollection = asFilterSettings(filterSettings).continuousCollection === true;
     }
-    await chrome.storage.local.set({ filterSettings: {
-      minWidth: committedMinWidth, minHeight: committedMinHeight,
-      hideSvg: filterSvgCheckbox.checked, hideGif: filterGifCheckbox.checked,
-      continuousCollection,
-    } });
+    await chrome.storage.local.set({ filterSettings: { ...settings, continuousCollection } });
     savedContinuousCollection = continuousCollection;
     settingsNotice = "filter.saved";
   } catch { settingsNotice = "filter.saveFailed"; }
