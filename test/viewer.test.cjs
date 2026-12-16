@@ -138,6 +138,141 @@ test("ダウンロードの権限拒否と開始失敗を表示し、再試行�
   assert.equal(src(h), IMAGES[0].src);
 });
 
+test("カード・拡大・原寸で選択を共有し、チェック操作は画像の表示状態を変えない", async t => {
+  const h = await createViewerHarness(t);
+  const first = h.cards[0].querySelector(".item-select input");
+  const modal = h.el("modal-select");
+  assert.equal(h.el("download-selected").disabled, true);
+  first.parentElement.click();
+  assert.ok(hidden(h.el("modal")));
+  assert.equal(h.el("selection-count").textContent, "1 selected");
+  h.open(0, { load: false });
+  assert.ok(modal.disabled);
+  h.loadModal();
+  assert.ok(modal.checked);
+  modal.click();
+  assert.equal(first.checked, false);
+  modal.focus();
+  h.key("ArrowRight");
+  h.loadModal();
+  assert.equal(src(h), IMAGES[1].src);
+  h.imageClick();
+  h.drag(-70, -30);
+  const position = [h.img.style.left, h.img.style.top];
+  modal.click();
+  assert.ok(original(h));
+  assert.deepEqual([h.img.style.left, h.img.style.top], position);
+  h.key("Escape");
+  assert.ok(h.cards[1].querySelector("input").checked);
+  h.el("locale-select").value = "ja";
+  h.el("locale-select").dispatchEvent(new h.window.Event("change"));
+  await h.settle();
+  assert.equal(h.el("selection-count").textContent, "1枚選択中");
+  assert.equal(first.title, "この画像を選択");
+  assert.equal(modal.getAttribute("aria-label"), first.title);
+  h.el("clear-selection").click();
+  assert.ok(h.el("download-selected").disabled);
+  assert.equal(h.cards[1].querySelector("input").checked, false);
+});
+
+test("全選択は読み込み済みの表示画像に限り、非表示・失敗・追記後に選択を増やさない", async t => {
+  const images = [...IMAGES, { ...IMAGES[0], src: "https://example.test/vector.svg" }];
+  const h = await createViewerHarness(t, { images, autoLoad: false });
+  const checked = () => h.cards.map(card => card.querySelector("input").checked);
+  assert.ok(h.el("select-all").disabled);
+  h.loadThumbnail(0);
+  h.loadThumbnail(2);
+  h.loadThumbnail(3);
+  h.el("min-width").value = "1000";
+  h.el("apply-size-filter").click();
+  h.el("select-all").click();
+  assert.deepEqual(checked(), [true, false, false, true]);
+  h.loadThumbnail(1);
+  assert.equal(h.el("select-all").disabled, false);
+  h.el("clear-size-filter").click();
+  h.el("apply-size-filter").click();
+  assert.deepEqual(checked(), [true, false, false, true]);
+  h.el("select-all").click();
+  h.el("filter-svg").click();
+  h.el("filter-svg").click();
+  h.el("min-width").value = "1000";
+  h.el("apply-size-filter").click();
+  h.el("clear-size-filter").click();
+  h.el("apply-size-filter").click();
+  assert.deepEqual(checked(), [true, true, false, false]);
+  h.failThumbnail(0);
+  assert.equal(h.el("selection-count").textContent, "1 selected");
+  h.el("select-all").click();
+  images.push({ ...IMAGES[0], src: "https://example.test/added.png" });
+  await h.collectionUpdate(images.map(image => image.src));
+  h.loadThumbnail(3);
+  assert.deepEqual(checked(), [true, true, true, false]);
+  assert.equal(h.el("selection-count").textContent, "3 selected");
+});
+
+test("一括保存は押した時点の選択を一覧順で1件ずつ開始し、権限確認中の連打を無視する", async t => {
+  const h = await createViewerHarness(t);
+  const calls = [];
+  let grant, started;
+  h.window.chrome.permissions = {
+    request({ permissions }) {
+      calls.push(permissions.join());
+      return new Promise(resolve => { grant = resolve; });
+    },
+  };
+  h.window.chrome.downloads = {
+    download({ url, conflictAction }) {
+      calls.push([url, conflictAction]);
+      return new Promise(resolve => { started = resolve; });
+    },
+  };
+  h.cards[2].querySelector("input").click();
+  h.cards[0].querySelector("input").click();
+  const save = h.el("download-selected");
+  save.click();
+  save.click();
+  h.el("select-all").click();
+  assert.ok(save.disabled);
+  assert.deepEqual(calls, ["downloads"]);
+  grant(true);
+  await h.settle();
+  assert.deepEqual(calls, ["downloads", [IMAGES[0].src, "uniquify"]]);
+  assert.equal(h.el("download-status").textContent, "Starting download 1 of 2…");
+  started(1);
+  await h.settle();
+  assert.deepEqual(calls[2], [IMAGES[2].src, "uniquify"]);
+  assert.equal(h.el("download-status").textContent, "Starting download 2 of 2…");
+  started(2);
+  await h.settle();
+  assert.equal(calls.length, 3);
+  assert.equal(save.disabled, false);
+  assert.equal(h.el("download-status").textContent, "Downloads started: 2.");
+});
+
+test("一括保存の拒否後に再試行でき、途中の開始失敗を数えて次の画像へ進む", async t => {
+  const h = await createViewerHarness(t);
+  let allow = false;
+  const attempts = [];
+  h.window.chrome.permissions = { async request() { return allow; } };
+  h.window.chrome.downloads = {
+    async download({ url }) {
+      attempts.push(url);
+      if (url === IMAGES[1].src) throw new Error("Download blocked");
+    },
+  };
+  h.el("select-all").click();
+  h.el("download-selected").click();
+  await h.settle();
+  assert.deepEqual(attempts, []);
+  assert.match(h.el("download-status").textContent, /Allow downloads/);
+  allow = true;
+  h.el("download-selected").click();
+  await h.settle();
+  assert.deepEqual(attempts, IMAGES.map(image => image.src));
+  assert.equal(h.el("download-status").textContent, "Could not start 1 of 3 downloads.");
+  assert.equal(h.el("selection-count").textContent, "3 selected");
+});
+
 test("キャッシュ済み画像は load を待たずに表示とズーム操作を有効にする", async t => {
   const h = await createViewerHarness(t, { cached: true });
   h.open(0, { load: false });

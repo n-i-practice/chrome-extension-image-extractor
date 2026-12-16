@@ -49,7 +49,9 @@
         <p id="filter-info"></p>
         <p id="visible-count"></p>
       </div>
+    </header>
 
+    <main>
       <!-- フィルター -->
       <div class="filters">
         <div class="collection-controls">
@@ -117,13 +119,26 @@
           </div>
         </div>
       </div>
-    </header>
+      <div class="selection-bar">
+        <div class="selection-actions">
+          <button id="select-all" type="button" data-i18n="selection.all" disabled>Select all</button>
+          <button id="clear-selection" type="button" data-i18n="selection.clear" disabled>Deselect all</button>
+        </div>
+        <span id="selection-count" role="status"></span>
+        <button id="download-selected" type="button" disabled>
+          <span data-i18n="download.selected">Download selected</span>
+        </button>
+      </div>
 
-    <main>
       <!-- 画像を並べる領域 -->
       <section class="grid" id="grid"></section>
     </main>
 
+    <template id="card-selection">
+      <label class="item-select">
+        <input type="checkbox" data-i18n="selection.image" data-i18n-attr="aria-label|title" />
+      </label>
+    </template>
     <template id="download-icon">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
         stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
@@ -136,6 +151,10 @@
     <div id="modal" class="hidden">
       <div id="overlay"></div>
       <img id="modal-img" />
+
+      <label class="modal-select">
+        <input id="modal-select" type="checkbox" data-i18n="selection.image" data-i18n-attr="aria-label|title" disabled />
+      </label>
 
       <div class="modal-top-actions">
         <button

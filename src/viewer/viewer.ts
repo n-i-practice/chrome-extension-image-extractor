@@ -13,7 +13,6 @@ import {
   resolveLocale,
   setLocale,
   t,
-  type MessageKey,
 } from "../i18n";
 import { asFilterSettings } from "../shared/filter-settings";
 import { MAX_SESSION_IMAGES } from "../shared/limits";
@@ -44,6 +43,12 @@ const modalImg = document.getElementById("modal-img") as HTMLImageElement;
 const overlay = document.getElementById("overlay") as HTMLElement;
 const closeBtn = document.getElementById("close-btn") as HTMLElement;
 const modalDownload = document.getElementById("modal-download") as HTMLButtonElement;
+const modalSelect = document.getElementById("modal-select") as HTMLInputElement;
+const cardSelection = document.getElementById("card-selection") as HTMLTemplateElement;
+const selectAll = document.getElementById("select-all") as HTMLButtonElement;
+const clearSelection = document.getElementById("clear-selection") as HTMLButtonElement;
+const selectionCount = document.getElementById("selection-count") as HTMLElement;
+const downloadSelected = document.getElementById("download-selected") as HTMLButtonElement;
 const downloadIcon = document.getElementById("download-icon") as HTMLTemplateElement;
 const downloadStatus = document.getElementById("download-status") as HTMLElement;
 const prevBtn = document.getElementById("prev-btn") as HTMLButtonElement;
@@ -78,13 +83,55 @@ function setBackgroundInert(enabled: boolean): void {
 }
 
 modalDownload.appendChild(downloadIcon.content.cloneNode(true));
+downloadSelected.prepend(downloadIcon.content.cloneNode(true));
 
+const selectedCards = new Set<HTMLDivElement>();
 let downloadPending = false;
 let downloadStatusTimer: number | undefined;
 
-function showDownloadStatus(message?: MessageKey): void {
+function updateSelectionControls(visible = getVisibleItems().length): void {
+  const count = selectedCards.size;
+  const text = t("selection.count", { count });
+  if (selectionCount.textContent !== text) selectionCount.textContent = text;
+  selectAll.disabled = count === visible;
+  clearSelection.disabled = count === 0;
+  downloadSelected.disabled = count === 0 || downloadPending;
+}
+
+function setCardSelected(card: HTMLDivElement, selected: boolean): void {
+  if (selected) selectedCards.add(card);
+  else selectedCards.delete(card);
+  card.querySelector<HTMLInputElement>(".item-select input")!.checked = selected;
+}
+
+selectAll.addEventListener("click", () => {
+  const items = getVisibleItems();
+  for (const card of items) setCardSelected(card, true);
+  updateSelectionControls(items.length);
+});
+
+clearSelection.addEventListener("click", () => {
+  for (const card of selectedCards) setCardSelected(card, false);
+  updateSelectionControls();
+});
+
+modalSelect.addEventListener("change", () => {
+  const items = getVisibleItems();
+  setCardSelected(items[currentModalIndex], modalSelect.checked);
+  updateSelectionControls(items.length);
+});
+
+downloadSelected.addEventListener("click", () => {
+  // 許可待ちや継続収集中に一覧が変わっても、押した時点の画像を一覧順で保存する。
+  const urls = getVisibleItems()
+    .filter(card => selectedCards.has(card))
+    .map(card => card.dataset.src!);
+  void downloadImages(urls, true);
+});
+
+function showDownloadStatus(message = ""): void {
   window.clearTimeout(downloadStatusTimer);
-  downloadStatus.textContent = message ? t(message) : "";
+  downloadStatus.textContent = message;
   if (message) {
     downloadStatusTimer = window.setTimeout(() => {
       downloadStatus.textContent = "";
@@ -92,33 +139,62 @@ function showDownloadStatus(message?: MessageKey): void {
   }
 }
 
-async function downloadImage(url: string): Promise<void> {
-  if (downloadPending) return;
+function canDownloadImage(url: string): boolean {
+  // 対象は Viewer が表示する画像 URL。任意のスキームや実行可能な data URL は渡さない。
+  try {
+    const protocol = new URL(url).protocol;
+    return protocol === "http:" || protocol === "https:" || protocol === "blob:" ||
+      (protocol === "data:" && /^data:image\//i.test(url));
+  } catch {
+    return false;
+  }
+}
+
+async function downloadImages(urls: string[], batch = false): Promise<void> {
+  if (downloadPending || !urls.length) return;
+  const validUrls = urls.filter(canDownloadImage);
+  if (!validUrls.length) {
+    showDownloadStatus(t("download.failed"));
+    return;
+  }
   downloadPending = true;
+  downloadSelected.disabled = true;
   showDownloadStatus();
 
   try {
-    // 対象は Viewer が表示する画像 URL。任意のスキームや実行可能な data URL は渡さない。
-    const protocol = new URL(url).protocol;
-    if (protocol !== "http:" && protocol !== "https:" && protocol !== "blob:" &&
-        !(protocol === "data:" && /^data:image\//i.test(url))) {
-      showDownloadStatus("download.failed");
-      return;
-    }
-
     // ユーザー操作中に呼ぶ。許可済みなら Chrome は確認を再表示しない。
     const granted = await chrome.permissions.request({ permissions: ["downloads"] });
     if (!granted) {
-      showDownloadStatus("download.denied");
+      showDownloadStatus(t(batch ? "download.batchDenied" : "download.denied"));
       return;
     }
 
-    // Chrome に保存場所・ファイル名の決定を任せ、画像は変換しない。
-    await chrome.downloads.download({ url, conflictAction: "uniquify" });
+    // Chrome での開始を1件ずつ待つ。転送完了はChromeのダウンロード画面で確認する。
+    let failed = urls.length - validUrls.length;
+    for (const [index, url] of validUrls.entries()) {
+      if (batch) {
+        downloadStatus.textContent = t("download.batchStarting", {
+          current: index + 1, total: validUrls.length,
+        });
+      }
+      try {
+        await chrome.downloads.download({ url, conflictAction: "uniquify" });
+      } catch {
+        failed++;
+      }
+    }
+    if (batch) {
+      showDownloadStatus(failed
+        ? t("download.batchFailed", { total: urls.length, failed })
+        : t("download.batchStarted", { count: urls.length }));
+    } else if (failed) {
+      showDownloadStatus(t("download.failed"));
+    }
   } catch {
-    showDownloadStatus("download.failed");
+    showDownloadStatus(t("download.failed"));
   } finally {
     downloadPending = false;
+    updateSelectionControls();
   }
 }
 
@@ -361,6 +437,16 @@ function createCard(record: ImageRecord): void {
   div.dataset.height = "0";
   // pending: サイズ未確定。loaded になってからフィルター判定する
   div.dataset.loadState = "pending";
+  div.style.display = "none";
+
+  const selection = cardSelection.content.cloneNode(true) as DocumentFragment;
+  const checkbox = selection.querySelector("input")!;
+  checkbox.addEventListener("change", () => {
+    setCardSelected(div, checkbox.checked);
+    updateSelectionControls();
+  });
+  selection.querySelector("label")!.addEventListener("click", event => event.stopPropagation());
+  div.appendChild(selection);
 
   // 上: サムネ / 下: サイズ・拡張子（メタ情報の第1段）
   const thumbWrap = document.createElement("div");
@@ -387,7 +473,7 @@ function createCard(record: ImageRecord): void {
   download.appendChild(downloadIcon.content.cloneNode(true));
   download.addEventListener("click", (event) => {
     event.stopPropagation();
-    if (record.isValid) void downloadImage(record.src);
+    if (record.isValid) void downloadImages([record.src]);
   });
   meta.append(metaText, download);
 
@@ -410,6 +496,7 @@ function createCard(record: ImageRecord): void {
   img.onerror = () => {
     record.isValid = false;
     failedImageCount += 1;
+    selectedCards.delete(div);
     div.remove(); // 読み込み失敗は除外
     // 除去後の件数とモーダル位置をまとめて再評価する。最後の失敗でも0件にする。
     applyFilters();
@@ -465,14 +552,18 @@ function openModalAtIndex(index: number): void {
   resetToZoomLayout();
 
   // 前画像の残像を出さないよう、読み込み完了まで非表示にする
+  modalSelect.checked = selectedCards.has(items[index]);
+  modalSelect.disabled = true;
   modalDownload.disabled = true;
   modalImg.style.visibility = "hidden";
   modalImg.onload = () => {
+    modalSelect.disabled = false;
     modalDownload.disabled = false;
     modalImg.style.visibility = "visible";
     updateZoomControlsForCurrentImage();
   };
   modalImg.onerror = () => {
+    modalSelect.disabled = true;
     modalDownload.disabled = true;
     // 失敗時も空のままにせず、破画像アイコン等を見せる
     modalImg.style.visibility = "visible";
@@ -483,6 +574,7 @@ function openModalAtIndex(index: number): void {
 
   // キャッシュ済み画像は onload が発火しないことがある
   if (modalImg.complete && modalImg.naturalWidth > 0) {
+    modalSelect.disabled = false;
     modalDownload.disabled = false;
     modalImg.onload = null;
     modalImg.onerror = null;
@@ -596,6 +688,7 @@ function applyFilters(): void {
     item.style.display = hidden ? "none" : "";
 
     if (hidden) {
+      if (selectedCards.has(item)) setCardSelected(item, false);
       filtered += 1;
     } else {
       visible += 1;
@@ -603,6 +696,7 @@ function applyFilters(): void {
   });
 
   updateStatusCounts(visible, loading, filtered);
+  updateSelectionControls(visible);
   // モーダル表示中に可視集合が変わったら前後ナビの位置も合わせる
   syncModalAfterFilterChange();
 }
@@ -705,6 +799,7 @@ function renderNotices(): void {
 /** 静的・動的文言を現在の locale で再適用する */
 function refreshI18n(): void {
   applyStaticI18n();
+  applyStaticI18n(cardSelection.content);
   renderCollection();
   renderSettingsNotice();
   localeSelect.value = getLocale();
@@ -947,7 +1042,7 @@ overlay.addEventListener("click", enterGridState);
 closeBtn.addEventListener("click", enterGridState);
 modalDownload.addEventListener("click", () => {
   const url = modalImg.getAttribute("src");
-  if (url && !modalDownload.disabled) void downloadImage(url);
+  if (url && !modalDownload.disabled) void downloadImages([url]);
 });
 
 // ===============================
@@ -988,7 +1083,7 @@ document.addEventListener("keydown", (event: KeyboardEvent) => {
   const target = event.target;
   if (
     target instanceof HTMLElement &&
-    (target.tagName === "INPUT" ||
+    ((target.tagName === "INPUT" && target !== modalSelect) ||
       target.tagName === "TEXTAREA" ||
       target.tagName === "SELECT" ||
       target.isContentEditable)
@@ -1143,6 +1238,7 @@ modalImg.addEventListener("click", () => {
 // 状態遷移：GRID
 // ===============================
 function enterGridState(): void {
+  modalSelect.disabled = true;
   viewerState = ViewerState.GRID;
   currentModalIndex = -1;
   modalDownload.disabled = true;
