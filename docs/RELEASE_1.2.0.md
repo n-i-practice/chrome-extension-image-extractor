@@ -1,6 +1,13 @@
-# 1.2.0 配布準備記録
+# 1.2.0 リリース記録
 
-2026-12-17に配布候補を作成し、GitHubの公開ポリシーを確認した。Chrome Web Storeへのアップロード、申告の確定、審査申請は未実施。[前版の記録](RELEASE_1.1.0.md)と[公開チェックリスト](TODO.md)を参照。
+2026-12-18にChrome Web Storeへ1.2.0を審査申請した。申請直後の状態は「審査待ち」。審査に合格すると自動公開される設定で、公開後の確認は未実施。[前版の記録](RELEASE_1.1.0.md)と[公開チェックリスト](TODO.md)を参照。
+
+## Chrome Web Storeへの登録（2026-12-18）
+
+- [Image Extractor](https://chromewebstore.google.com/detail/image-extractor/imepdpgnjecdhoininglkmpdmkghindk) の既存アイテムに下記ZIPを登録した。パッケージ画面で公開版1.1.0と下書き1.2.0を確認した。
+- 下書きを開き直し、[日英の概要と詳細説明](STORE_LISTING.md)、[日本語・英語・全言語向けの各3枚](STORE_ASSETS.md)と掲載順、サポート先を確認した。
+- [プライバシー申告](STORE_PRIVACY.md)の単一用途、権限理由、選択済みのデータ種類と確認項目、日本語ポリシーのURLを照合した。任意ホスト権限の説明は `downloads` 欄に併記した。
+- 「審査の合格後に『Image Extractor』を自動的に公開する」を選択した状態で送信した。送信完了メッセージと[Developer Dashboard](https://chrome.google.com/webstore/devconsole/)の「このドラフトは審査待ちです。」を確認した。
 
 ## 変更内容
 
@@ -19,7 +26,7 @@
 | ファイル別のハッシュ | `.vite/releases/image-extractor-v1.2.0.json` |
 | 提出用フォルダー | `.vite/releases/store-upload-1.2.0/` |
 
-ZIPと提出用フォルダーはGit管理外。提出用フォルダーに同一のZIP、日英の `description.txt` と一覧画像、共通の拡大・原寸大画像を用意した。短い概要はZIP内の言語辞書と[掲載原稿](STORE_LISTING.md)で一致する。[掲載画像の順序](STORE_ASSETS.md)と[申告案](STORE_PRIVACY.md)も参照。
+ZIPと提出用フォルダーはGit管理外。提出用フォルダーに同一のZIP、日英の `description.txt` と一覧画像、共通の拡大・原寸大画像を用意した。短い概要はZIP内の言語辞書と[掲載原稿](STORE_LISTING.md)で一致する。[掲載画像の順序](STORE_ASSETS.md)と[申告内容](STORE_PRIVACY.md)も参照。
 
 ## 配布物の検証
 

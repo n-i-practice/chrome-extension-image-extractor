@@ -1,6 +1,6 @@
 # Image Extractor ストア説明文（1.2.0提出用）
 
-2026-12-17に作成した日英の原稿。Developer Dashboardへの反映は未実施。公開中の1.1.0の履歴は[リリース記録](RELEASE_1.1.0.md)、画像の構成は[掲載素材](STORE_ASSETS.md)を参照。
+2026-12-17に作成し、2026-12-18にDeveloper Dashboardへ登録した。下書きを開き直し、日英の概要と詳細説明（日本語1,586文字、英語3,516文字）が原稿と一致することを確認した。[1.2.0の記録](RELEASE_1.2.0.md)と[掲載素材](STORE_ASSETS.md)を参照。
 
 短い説明は `_locales/ja/messages.json` と `_locales/en/messages.json` の `appDescription` に収録。詳細説明は各言語の本文だけを転記する。[Chromeの掲載ガイド](https://developer.chrome.com/docs/webstore/best-listing)も参照。
 
