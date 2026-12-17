@@ -28,10 +28,14 @@ ZIPと提出用フォルダーはGit管理外。提出用フォルダーに同�
 - 展開した拡張を独立したヘッドレスChrome for Testing 156.0.8078.80で起動。ローカルの画像3枚を抽出し、個別保存とその後のZIP保存で権限を拒否してから再試行し、許可後の保存を確認した。個別画像とZIP内の選択画像2枚は元のデータと一致した。[検証記録](TESTING.md#120配布zipの展開確認2026-12-17)を参照。
 - GitHubの `main` に公開対象を反映。[日本語](https://github.com/n-i-practice/chrome-extension-image-extractor/blob/main/docs/PRIVACY.md)・[英語](https://github.com/n-i-practice/chrome-extension-image-extractor/blob/main/docs/PRIVACY.en.md)のページが認証なしでHTTP 200を返し、更新日と保存機能の説明が表示された。公開中のMarkdownは両言語とも改行を正規化して原本と一致した。
 
-## 申請前の判断事項
+## HTTP配信と転送の方針
 
-HTTP配信とHTTPSからHTTPへの転送が残る。テストでは画像URLの模擬クエリと送信条件に合う模擬CookieがHTTP配信先に届いた。転送先にも転送先URLの模擬クエリが届いた。開発者のサーバーへの送信は実装していない。
+2026-12-18に、1.2.0では一覧・拡大・原寸大表示、個別保存、ZIP保存のすべてでHTTP画像を引き続き許可する方針を決定した。拡張側でHTTPをHTTPSに書き換えず、HTTPからHTTPS、HTTPSからHTTPのどちらの転送にも独自の遮断処理を追加しない。Chromeや配信先の制限は引き続き適用されるため、一覧で表示できても保存できない場合がある。
+
+この決定による製品コード・権限・言語辞書の変更はなく、上記の配布候補を使用する。[一覧表示と保存の検証結果](TESTING.md#一覧表示と転送の確認)も参照。
+
+HTTP通信は暗号化されない。テストでは画像URLの模擬クエリと送信条件に合う模擬CookieがHTTP配信先に届いた。転送先にも転送先URLの模擬クエリが届いた。開発者のサーバーへの送信は実装していない。
 
 [Chrome Web Storeの取扱い要件](https://developer.chrome.com/docs/webstore/program-policies/policies#protecting-user-privacy)は利用者データの安全な送信を求めている。[FAQの設問15](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq)には利用者が接続先を指定するクライアントの例があるが、ページで指定された画像配信先や転送先すべてへの適用は確認できていない。ポリシーへの記載だけで安全性を保証することはできない。
 
-申請前に、画像表示・個別保存・ZIP保存を通して、機密情報が含まれ得るHTTPリクエストやHTTPSからHTTPへの転送を防ぐ方針を決める。HTTPSに限定する場合は、HTTPのみで配信される画像の扱いが変わる。今回の配布候補は従来の対応範囲を維持した。実装や言語辞書を変更した場合は、配布ZIPを作り直し、検証結果とハッシュも更新する。
+今後、実装や言語辞書を変更した場合は、配布ZIPを作り直し、検証結果とハッシュも更新する。
